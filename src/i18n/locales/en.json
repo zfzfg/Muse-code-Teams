@@ -49,7 +49,9 @@
     "stop": "Stop",
     "checkApproval": "Review",
     "expand": "Expand",
-    "collapse": "Collapse"
+    "collapse": "Collapse",
+    "stopConfirmTitle": "Stop agent?",
+    "stopConfirmMessage": "The running turn will be aborted. This cannot be undone."
   },
   "inspector": {
     "selectAgent": "Select an agent from the list to see live output, reasoning and tool calls.",
@@ -171,6 +173,7 @@
     "close": "Close",
     "open": "Open",
     "cancel": "Cancel",
+    "stopped": "Stopped",
     "loading": "Loading …"
   },
   "errors": {
@@ -183,6 +186,22 @@
     "loadFailedHint": "Check that MCT is running and try again. The error message below helps diagnose the problem.",
     "retry": "Try again",
     "dismiss": "Dismiss"
+  },
+  "shortcuts": {
+    "title": "Keyboard shortcuts",
+    "newAgent": "New agent",
+    "newDelegation": "New delegation",
+    "dashboard": "Dashboard",
+    "activity": "Activity",
+    "settings": "Settings",
+    "approvals": "Open approvals",
+    "toggleMcp": "MCP on/off",
+    "focusSteer": "Focus the message field",
+    "submitForm": "Submit form",
+    "closeDialog": "Close dialog",
+    "treeNavigate": "Navigate the tree (↑/↓), expand/collapse (←/→)",
+    "treeSelect": "Select agent",
+    "treeStop": "Stop agent (with confirmation)"
   },
   "demo": {
     "banner": "Browser preview with demo data (no Tauri backend)."

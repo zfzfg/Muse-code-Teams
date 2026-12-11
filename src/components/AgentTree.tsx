@@ -5,6 +5,7 @@ import { toast, useAppStore } from "../stores/useAppStore";
 import type { AgentRole, AgentStatus, PermissionMode } from "../types/api";
 import { stopAgent } from "../lib/tauri";
 import { MiniBadge, shortId, STATUS_DOT } from "./badges";
+import ConfirmDialog from "./ConfirmDialog";
 
 interface AgentMeta {
   agent_id: string;
@@ -27,12 +28,16 @@ function AgentRow({
   expanded,
   onToggle,
   children,
+  tabIndex,
+  onRowFocus,
 }: {
   agentId: string;
   depth: number;
   expanded: boolean;
   onToggle: (id: string) => void;
   children?: React.ReactNode;
+  tabIndex: number;
+  onRowFocus: (id: string) => void;
 }) {
   const { t } = useTranslation();
   const selectedAgentId = useAppStore((s) => s.selectedAgentId);
@@ -64,6 +69,13 @@ function AgentRow({
   return (
     <div>
       <div
+        role="treeitem"
+        aria-level={depth + 1}
+        aria-expanded={hasChildren ? expanded : undefined}
+        aria-selected={selected}
+        tabIndex={tabIndex}
+        data-tree-agent={agent.agent_id}
+        onFocus={() => onRowFocus(agent.agent_id)}
         className={`group flex w-full items-center gap-1.5 rounded-md px-2 py-1.5 text-left text-sm ${
           selected
             ? "bg-accent/10"
@@ -124,7 +136,7 @@ function AgentRow({
                   ),
                 )
             }
-            className="shrink-0 rounded px-1.5 py-0.5 text-xs font-bold text-danger-text opacity-0 hover:bg-red-100 group-hover:opacity-100 dark:text-danger-text dark:hover:bg-red-950"
+            className="shrink-0 rounded px-1.5 py-0.5 text-xs font-bold text-danger-text opacity-0 hover:bg-danger/10 group-focus-within:opacity-100 group-hover:opacity-100 focus-visible:opacity-100 dark:text-danger-text"
           >
             ■
           </button>
@@ -140,6 +152,10 @@ export default function AgentTree() {
   const teams = useAppStore((s) => s.teams);
   const mcpPort = useAppStore((s) => s.mcpPort);
   const [collapsed, setCollapsed] = useState<Set<string>>(new Set());
+  const [focusedId, setFocusedId] = useState<string | null>(null);
+  const [stopConfirmId, setStopConfirmId] = useState<string | null>(null);
+  const selectedAgentId = useAppStore((s) => s.selectedAgentId);
+  const selectAgent = useAppStore((s) => s.selectAgent);
 
   // Metadata-only subscription: the key changes on status/model/etc.
   // changes, but not when output text streams in via deltas.
@@ -200,10 +216,113 @@ export default function AgentTree() {
     return map;
   }, [metas]);
 
+  interface FlatItem {
+    id: string;
+    parent: string | null;
+    hasChildren: boolean;
+  }
+
+  const flatVisible = useMemo<FlatItem[]>(() => {
+    const out: FlatItem[] = [];
+    const seen = new Set<string>();
+    const walk = (meta: AgentMeta) => {
+      if (seen.has(meta.agent_id)) return;
+      seen.add(meta.agent_id);
+      const kids = childrenOf.get(meta.agent_id) ?? [];
+      out.push({ id: meta.agent_id, parent: meta.parent_agent_id, hasChildren: kids.length > 0 });
+      if (!collapsed.has(meta.agent_id)) kids.forEach(walk);
+    };
+    for (const team of teams) {
+      const teamAgents = metas.filter((a) => a.team_id === team.id);
+      teamAgents
+        .filter((a) => a.role === "orchestrator")
+        .forEach(walk);
+      teamAgents
+        .filter((a) => a.role !== "orchestrator" && (!a.parent_agent_id || !byId.has(a.parent_agent_id)))
+        .forEach(walk);
+    }
+    metas
+      .filter((a) => !teams.some((team) => team.id === a.team_id))
+      .forEach(walk);
+    return out;
+  }, [childrenOf, collapsed, metas, teams, byId]);
+
+  const effectiveFocusId =
+    focusedId && flatVisible.some((f) => f.id === focusedId)
+      ? focusedId
+      : selectedAgentId && flatVisible.some((f) => f.id === selectedAgentId)
+        ? selectedAgentId
+        : (flatVisible[0]?.id ?? null);
+
+  const focusAgent = (id: string) => {
+    setFocusedId(id);
+    requestAnimationFrame(() => {
+      document
+        .querySelector<HTMLElement>(`[data-tree-agent="${CSS.escape(id)}"]`)
+        ?.focus();
+    });
+  };
+
+  const onTreeKeyDown = (e: React.KeyboardEvent) => {
+    const target = e.target as HTMLElement;
+    const onRow = target.dataset.treeAgent !== undefined;
+    const currentId = effectiveFocusId;
+    if (!currentId) return;
+    const index = flatVisible.findIndex((f) => f.id === currentId);
+    const item = flatVisible[index];
+    switch (e.key) {
+      case "ArrowDown":
+        e.preventDefault();
+        if (index < flatVisible.length - 1) focusAgent(flatVisible[index + 1].id);
+        break;
+      case "ArrowUp":
+        e.preventDefault();
+        if (index > 0) focusAgent(flatVisible[index - 1].id);
+        break;
+      case "ArrowRight":
+        e.preventDefault();
+        if (item?.hasChildren && collapsed.has(currentId)) toggle(currentId);
+        else if (item?.hasChildren && index < flatVisible.length - 1) {
+          focusAgent(flatVisible[index + 1].id);
+        }
+        break;
+      case "ArrowLeft":
+        e.preventDefault();
+        if (item?.hasChildren && !collapsed.has(currentId)) toggle(currentId);
+        else if (item?.parent && flatVisible.some((f) => f.id === item.parent)) {
+          focusAgent(item.parent);
+        }
+        break;
+      case "Enter":
+        if (onRow) {
+          e.preventDefault();
+          selectAgent(currentId);
+        }
+        break;
+      case "Delete":
+      case "Del": {
+        e.preventDefault();
+        const meta = metas.find((m) => m.agent_id === currentId);
+        if (meta && isLive(meta)) setStopConfirmId(currentId);
+        break;
+      }
+      default:
+        break;
+    }
+  };
+
   const renderAgent = (meta: AgentMeta, depth: number): React.ReactNode => {
     const kids = childrenOf.get(meta.agent_id) ?? [];
     return (
-      <AgentRow key={meta.agent_id} agentId={meta.agent_id} depth={depth} expanded={!collapsed.has(meta.agent_id)} onToggle={toggle}>
+      <AgentRow
+        key={meta.agent_id}
+        agentId={meta.agent_id}
+        depth={depth}
+        expanded={!collapsed.has(meta.agent_id)}
+        onToggle={toggle}
+        tabIndex={effectiveFocusId === meta.agent_id ? 0 : -1}
+        onRowFocus={setFocusedId}
+      >
         {kids.map((kid) => renderAgent(kid, depth + 1))}
       </AgentRow>
     );
@@ -217,7 +336,12 @@ export default function AgentTree() {
       <h2 className="px-3 pb-1 pt-2 text-xs font-bold uppercase tracking-wider text-zinc-500 dark:text-fg-muted">
         {t("tree.teams")}
       </h2>
-      <div className="nice-scroll min-h-0 flex-1 overflow-y-auto px-2 pb-2">
+      <div
+        role="tree"
+        aria-label={t("tree.teams")}
+        onKeyDown={onTreeKeyDown}
+        className="nice-scroll min-h-0 flex-1 overflow-y-auto px-2 pb-2"
+      >
         <div className="mb-2 rounded-md border border-dashed border-zinc-300 px-3 py-2 text-sm dark:border-zinc-700">
           <span className="mr-2 inline-block h-2.5 w-2.5 rounded-full bg-accent" aria-hidden />
           <span className="font-medium">{t("tree.externalClient")}</span>
@@ -256,6 +380,31 @@ export default function AgentTree() {
 
         {orphanAgents.map((meta) => renderAgent(meta, 0))}
       </div>
+      <ConfirmDialog
+        open={stopConfirmId !== null}
+        title={t("tree.stopConfirmTitle")}
+        message={t("tree.stopConfirmMessage")}
+        confirmLabel={t("tree.stop")}
+        onClose={() => setStopConfirmId(null)}
+        onConfirm={() => {
+          const id = stopConfirmId;
+          setStopConfirmId(null);
+          if (!id) return;
+          void stopAgent(id)
+            .then(() => {
+              void useAppStore.getState().loadAll();
+              toast.success(t("common.stopped"));
+            })
+            .catch((err) =>
+              toast.error(
+                t("errors.actionFailed", {
+                  action: t("errors.stopAgent"),
+                  message: err instanceof Error ? err.message : String(err),
+                }),
+              ),
+            );
+        }}
+      />
     </section>
   );
 }

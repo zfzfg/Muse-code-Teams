@@ -49,7 +49,9 @@
     "stop": "Stoppen",
     "checkApproval": "Prüfen",
     "expand": "Aufklappen",
-    "collapse": "Einklappen"
+    "collapse": "Einklappen",
+    "stopConfirmTitle": "Agent stoppen?",
+    "stopConfirmMessage": "Der laufende Vorgang wird abgebrochen. Das kann nicht rückgängig gemacht werden."
   },
   "inspector": {
     "selectAgent": "Wähle einen Agenten aus der Liste, um Live-Ausgabe, Reasoning und Tool-Aufrufe zu sehen.",
@@ -171,6 +173,7 @@
     "close": "Schließen",
     "open": "Öffnen",
     "cancel": "Abbrechen",
+    "stopped": "Gestoppt",
     "loading": "Wird geladen …"
   },
   "errors": {
@@ -183,6 +186,22 @@
     "loadFailedHint": "Prüfe, ob MCT läuft, und versuche es erneut. Die Fehlermeldung unten hilft bei der Suche.",
     "retry": "Erneut versuchen",
     "dismiss": "Schließen"
+  },
+  "shortcuts": {
+    "title": "Tastaturkürzel",
+    "newAgent": "Neuer Agent",
+    "newDelegation": "Neue Delegation",
+    "dashboard": "Dashboard",
+    "activity": "Aktivität",
+    "settings": "Einstellungen",
+    "approvals": "Freigaben öffnen",
+    "toggleMcp": "MCP an/aus",
+    "focusSteer": "Fokus ins Nachrichtenfeld",
+    "submitForm": "Formular absenden",
+    "closeDialog": "Dialog schließen",
+    "treeNavigate": "Im Baum navigieren (↑/↓), auf-/zuklappen (←/→)",
+    "treeSelect": "Agent auswählen",
+    "treeStop": "Agent stoppen (mit Rückfrage)"
   },
   "demo": {
     "banner": "Browser-Vorschau mit Demo-Daten (kein Tauri-Backend)."

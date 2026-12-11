@@ -72,6 +72,8 @@ interface AppStore {
   approvalsOpen: boolean;
   demoMode: boolean;
   toasts: ToastItem[];
+  spawnSheet: "agent" | "delegate" | null;
+  helpOpen: boolean;
 
   loadAll: () => Promise<void>;
   refreshPending: () => Promise<void>;
@@ -87,6 +89,8 @@ interface AppStore {
   setApprovalsOpen: (open: boolean) => void;
   pushToast: (toast: Omit<ToastItem, "id">) => void;
   dismissToast: (id: number) => void;
+  setSpawnSheet: (sheet: "agent" | "delegate" | null) => void;
+  setHelpOpen: (open: boolean) => void;
   toggleMcp: () => Promise<void>;
   setTheme: (theme: "dark" | "light" | "system") => Promise<void>;
   setUiLanguage: (lang: AppLanguage) => Promise<void>;
@@ -154,6 +158,8 @@ export const useAppStore = create<AppStore>((set, get) => ({
   approvalsOpen: false,
   demoMode: !api.isTauri,
   toasts: [],
+  spawnSheet: null,
+  helpOpen: false,
 
   loadAll: async () => {
     set({ loading: true, error: null });
@@ -348,6 +354,9 @@ export const useAppStore = create<AppStore>((set, get) => ({
   },
 
   dismissToast: (id) => set((s) => ({ toasts: s.toasts.filter((t) => t.id !== id) })),
+
+  setSpawnSheet: (sheet) => set({ spawnSheet: sheet }),
+  setHelpOpen: (open) => set({ helpOpen: open }),
 
   selectAgent: (id) => set({ selectedAgentId: id }),
   setPage: (page) => set({ page }),

@@ -8,7 +8,7 @@ const EFFORTS = ["none", "minimal", "low", "medium", "high", "xhigh", "max", "ul
 const PERMISSIONS: PermissionMode[] = ["full-access", "auto", "supervised"];
 
 const inputCls =
-  "w-full rounded-md border border-zinc-300 bg-white px-2.5 py-1.5 text-sm outline-none focus:border-accent dark:border-zinc-700 dark:bg-zinc-900";
+  "w-full rounded-md border border-zinc-300 bg-white px-2.5 py-1.5 text-sm focus:border-accent dark:border-zinc-700 dark:bg-zinc-900";
 const labelCls = "block text-xs font-semibold uppercase tracking-wide text-fg-muted";
 
 function ModelSelect({

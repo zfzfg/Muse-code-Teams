@@ -59,7 +59,7 @@ function ApprovalCard({ item }: { item: ApprovalItem }) {
           value={feedback}
           onChange={(e) => setFeedback(e.target.value)}
           placeholder={t("approvals.feedbackPlaceholder")}
-          className="w-full rounded-md border border-zinc-300 bg-white px-2.5 py-1.5 text-sm outline-none focus:border-accent dark:border-zinc-700 dark:bg-zinc-900"
+          className="w-full rounded-md border border-zinc-300 bg-white px-2.5 py-1.5 text-sm focus:border-accent dark:border-zinc-700 dark:bg-zinc-900"
         />
       </label>
       {error ? (
@@ -202,14 +202,14 @@ function UserInputCard({ itemId, agentId, questions }: { itemId: string; agentId
                 value={current?.freeText ?? ""}
                 onChange={(e) => setAnswer(question.id, { freeText: e.target.value })}
                 placeholder={t("approvals.freeTextPlaceholder")}
-                className="mt-1.5 w-full rounded-md border border-zinc-300 bg-white px-2.5 py-1.5 text-sm outline-none focus:border-accent dark:border-zinc-700 dark:bg-zinc-900"
+                className="mt-1.5 w-full rounded-md border border-zinc-300 bg-white px-2.5 py-1.5 text-sm focus:border-accent dark:border-zinc-700 dark:bg-zinc-900"
               />
               <input
                 type="text"
                 value={current?.note ?? ""}
                 onChange={(e) => setAnswer(question.id, { note: e.target.value })}
                 placeholder={t("approvals.notePlaceholder")}
-                className="mt-1.5 w-full rounded-md border border-zinc-300 bg-white px-2.5 py-1.5 text-sm outline-none focus:border-accent dark:border-zinc-700 dark:bg-zinc-900"
+                className="mt-1.5 w-full rounded-md border border-zinc-300 bg-white px-2.5 py-1.5 text-sm focus:border-accent dark:border-zinc-700 dark:bg-zinc-900"
               />
             </fieldset>
           );

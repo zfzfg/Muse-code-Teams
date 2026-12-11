@@ -7,7 +7,7 @@ import type { AppSettings, PermissionMode } from "../types/api";
 const PERMISSIONS: PermissionMode[] = ["full-access", "auto", "supervised"];
 
 const inputCls =
-  "w-full rounded-md border border-zinc-300 bg-white px-3 py-2 text-sm outline-none focus:border-accent dark:border-zinc-700 dark:bg-zinc-900";
+  "w-full rounded-md border border-zinc-300 bg-white px-3 py-2 text-sm focus:border-accent dark:border-zinc-700 dark:bg-zinc-900";
 const labelCls = "block text-sm font-semibold";
 const hintCls = "mt-1 text-xs text-zinc-500 dark:text-fg-muted";
 

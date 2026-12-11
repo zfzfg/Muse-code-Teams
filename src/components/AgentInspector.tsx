@@ -236,16 +236,25 @@ export default function AgentInspector() {
         ) : null}
         <label className="sr-only" htmlFor="steer-input">{t("inspector.steerPlaceholder")}</label>
         <div className="flex gap-2">
-          <input
+          <textarea
             id="steer-input"
-            type="text"
+            rows={1}
             value={steerText}
-            onChange={(e) => setSteerText(e.target.value)}
+            onChange={(e) => {
+              setSteerText(e.target.value);
+              const el = e.target;
+              el.style.height = "auto";
+              el.style.height = `${Math.min(el.scrollHeight, 144)}px`;
+            }}
             onKeyDown={(e) => {
-              if (e.key === "Enter") void handleSteer();
+              // Enter sends, Shift+Enter inserts a newline.
+              if (e.key === "Enter" && !e.shiftKey) {
+                e.preventDefault();
+                void handleSteer();
+              }
             }}
             placeholder={t("inspector.steerPlaceholder")}
-            className="min-w-0 flex-1 rounded-md border border-zinc-300 bg-white px-3 py-2 text-sm outline-none focus:border-accent dark:border-zinc-700 dark:bg-zinc-900"
+            className="nice-scroll max-h-36 min-w-0 flex-1 resize-none rounded-md border border-zinc-300 bg-white px-3 py-2 text-sm focus:border-accent dark:border-zinc-700 dark:bg-zinc-900"
           />
           <button
             type="button"

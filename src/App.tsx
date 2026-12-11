@@ -12,6 +12,10 @@ import {
 import type { AgentDelta, CoreEvent } from "./types/api";
 import HeaderBar from "./components/HeaderBar";
 import Toaster from "./components/Toaster";
+import Dialog, { Sheet } from "./components/ui/Dialog";
+import { DelegateForm, SpawnAgentForm } from "./components/SpawnForms";
+import { toast } from "./stores/useAppStore";
+import i18n from "./i18n";
 import ApprovalDrawer from "./components/ApprovalDrawer";
 import McpConnectDialog from "./components/McpConnectDialog";
 import DashboardPage from "./pages/DashboardPage";
@@ -63,6 +67,10 @@ export default function App() {
   const applyAgentDelta = useAppStore((s) => s.applyAgentDelta);
   const applyMcpStatus = useAppStore((s) => s.applyMcpStatus);
   const demoMode = useAppStore((s) => s.demoMode);
+  const spawnSheet = useAppStore((s) => s.spawnSheet);
+  const setSpawnSheet = useAppStore((s) => s.setSpawnSheet);
+  const helpOpen = useAppStore((s) => s.helpOpen);
+  const setHelpOpen = useAppStore((s) => s.setHelpOpen);
 
   useEffect(() => {
     void loadAll();
@@ -101,6 +109,91 @@ export default function App() {
     };
   }, [applyAgentDelta, applyCoreEvent, applyMcpStatus, loadAll]);
 
+  // Global keyboard shortcuts (Windows convention). None of these
+  // trigger animations; dialogs open without motion on this path.
+  useEffect(() => {
+    const handler = (e: KeyboardEvent) => {
+      const target = e.target as HTMLElement | null;
+      const typing =
+        target?.tagName === "INPUT" ||
+        target?.tagName === "TEXTAREA" ||
+        target?.tagName === "SELECT" ||
+        target?.isContentEditable === true;
+      if (e.key === "?" && !typing) {
+        e.preventDefault();
+        setHelpOpen(true);
+        return;
+      }
+      if (e.key === "Enter" && (e.ctrlKey || e.metaKey) && target?.tagName === "TEXTAREA") {
+        const form = target.closest("form");
+        if (form) {
+          e.preventDefault();
+          form.requestSubmit();
+        }
+        return;
+      }
+      if (!(e.ctrlKey || e.metaKey)) return;
+      const key = e.key.toLowerCase();
+      const state = useAppStore.getState();
+      if (key === "n" && e.shiftKey) {
+        e.preventDefault();
+        state.setSpawnSheet("delegate");
+      } else if (key === "n") {
+        e.preventDefault();
+        state.setSpawnSheet("agent");
+      } else if (key === "a" && e.shiftKey) {
+        e.preventDefault();
+        state.setApprovalsOpen(true);
+      } else if (key === "m" && e.shiftKey) {
+        e.preventDefault();
+        void state.toggleMcp().catch((err) =>
+          toast.error(
+            t("errors.actionFailed", {
+              action: t("errors.toggleMcp"),
+              message: err instanceof Error ? err.message : String(err),
+            }),
+          ),
+        );
+      } else if (key === "1") {
+        e.preventDefault();
+        state.setPage("dashboard");
+      } else if (key === "2") {
+        e.preventDefault();
+        state.setPage("activity");
+      } else if (key === "3") {
+        e.preventDefault();
+        state.setPage("settings");
+      } else if (key === ",") {
+        e.preventDefault();
+        state.setPage("settings");
+      } else if (key === "l") {
+        e.preventDefault();
+        document.getElementById("steer-input")?.focus();
+      }
+    };
+    window.addEventListener("keydown", handler);
+    return () => window.removeEventListener("keydown", handler);
+  }, [setHelpOpen, t]);
+
+  const isEn = (i18n.language ?? "de").startsWith("en");
+  const modKey = isEn ? "Ctrl" : "Strg";
+  const shiftKey = isEn ? "Shift" : "Umschalt";
+  const shortcutRows: Array<[string, string]> = [
+    [`${modKey}+N`, t("shortcuts.newAgent")],
+    [`${modKey}+${shiftKey}+N`, t("shortcuts.newDelegation")],
+    [`${modKey}+1 / 2 / 3`, `${t("shortcuts.dashboard")} / ${t("shortcuts.activity")} / ${t("shortcuts.settings")}`],
+    [`${modKey}+,`, t("shortcuts.settings")],
+    [`${modKey}+${shiftKey}+A`, t("shortcuts.approvals")],
+    [`${modKey}+${shiftKey}+M`, t("shortcuts.toggleMcp")],
+    [`${modKey}+L`, t("shortcuts.focusSteer")],
+    [`${modKey}+Enter`, t("shortcuts.submitForm")],
+    ["Esc", t("shortcuts.closeDialog")],
+    ["↑ ↓ ← →", t("shortcuts.treeNavigate")],
+    ["Enter", t("shortcuts.treeSelect")],
+    [isEn ? "Del" : "Entf", t("shortcuts.treeStop")],
+    ["?", t("shortcuts.title")],
+  ];
+
   return (
     <div className="flex h-full flex-col">
       <HeaderBar />
@@ -137,6 +230,24 @@ export default function App() {
       )}
       <ApprovalDrawer />
       <McpConnectDialog />
+      <Sheet
+        open={spawnSheet !== null}
+        onClose={() => setSpawnSheet(null)}
+        title={spawnSheet === "delegate" ? t("spawn.delegateTitle") : t("spawn.title")}
+        panelClassName="max-w-[560px]"
+      >
+        {spawnSheet === "delegate" ? <DelegateForm /> : <SpawnAgentForm />}
+      </Sheet>
+      <Dialog open={helpOpen} onClose={() => setHelpOpen(false)} title={t("shortcuts.title")} panelClassName="max-w-md">
+        <dl className="space-y-1.5">
+          {shortcutRows.map(([keys, label]) => (
+            <div key={keys} className="flex items-center justify-between gap-4 text-sm">
+              <dt className="font-mono text-xs font-semibold">{keys}</dt>
+              <dd className="text-right text-zinc-600 dark:text-zinc-300">{label}</dd>
+            </div>
+          ))}
+        </dl>
+      </Dialog>
       <Toaster />
     </div>
   );
