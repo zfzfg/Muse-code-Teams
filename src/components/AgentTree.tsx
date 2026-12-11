@@ -73,12 +73,16 @@ function AgentRow({
 
   return (
     <div>
+      {activityLabel ? (
+        <span id={`activity-label-${agent.agent_id}`} className="sr-only">
+          {activityLabel}
+        </span>
+      ) : null}
       <div
         role="treeitem"
         aria-level={depth + 1}
         aria-expanded={hasChildren ? expanded : undefined}
         aria-selected={selected}
-        aria-description={activityLabel}
         tabIndex={tabIndex}
         data-tree-agent={agent.agent_id}
         onFocus={() => onRowFocus(agent.agent_id)}
@@ -107,6 +111,7 @@ function AgentRow({
           onClick={() => selectAgent(agent.agent_id)}
           className="flex min-w-0 flex-1 items-center gap-2"
           aria-current={selected ? "true" : undefined}
+          aria-describedby={activityLabel ? `activity-label-${agent.agent_id}` : undefined}
         >
           <StatusIcon status={agent.status} size={14} />
           <span className="shrink-0 rounded bg-zinc-200 px-1.5 py-0.5 text-xs font-bold uppercase tracking-wide dark:bg-zinc-700">
@@ -364,6 +369,7 @@ export default function AgentTree() {
     <section aria-label={t("tree.teams")} className="flex min-h-0 flex-1 flex-col">
       <div
         role="tree"
+        tabIndex={-1}
         aria-label={t("tree.teams")}
         onKeyDown={onTreeKeyDown}
         className="nice-scroll min-h-0 flex-1 overflow-y-auto px-2 pb-2"

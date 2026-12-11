@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { X } from "lucide-react";
 import { useAppStore, type ToastItem } from "../stores/useAppStore";
@@ -7,19 +7,14 @@ function ToastCard({ toast }: { toast: ToastItem }) {
   const { t } = useTranslation();
   const dismissToast = useAppStore((s) => s.dismissToast);
   const [paused, setPaused] = useState(false);
-  const [remaining, setRemaining] = useState(5000);
+  const remainingRef = useRef(5000);
 
   useEffect(() => {
     if (toast.kind === "error") return;
     const timer = window.setInterval(() => {
       if (paused || document.visibilityState !== "visible") return;
-      setRemaining((ms) => {
-        if (ms <= 250) {
-          dismissToast(toast.id);
-          return 0;
-        }
-        return ms - 250;
-      });
+      remainingRef.current -= 250;
+      if (remainingRef.current <= 0) dismissToast(toast.id);
     }, 250);
     return () => window.clearInterval(timer);
   }, [toast.id, toast.kind, paused, dismissToast]);

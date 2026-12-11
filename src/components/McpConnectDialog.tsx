@@ -15,9 +15,9 @@ export default function McpConnectDialog() {
   const [loadError, setLoadError] = useState<string | null>(null);
 
   const loadInfo = useCallback(async () => {
-    setLoadError(null);
     try {
       const data = await getMcpConnectInfo();
+      setLoadError(null);
       setInfo(data);
     } catch (err) {
       setInfo(null);
@@ -32,10 +32,14 @@ export default function McpConnectDialog() {
 
   useEffect(() => {
     if (!open) return;
+    void Promise.resolve().then(() => loadInfo());
+  }, [open, loadInfo]);
+
+  const handleClose = () => {
     setCopied(false);
     setCopyError(null);
-    void loadInfo();
-  }, [open, loadInfo]);
+    setOpen(false);
+  };
 
   const copiedTimerRef = useRef<number | undefined>(undefined);
   useEffect(() => () => window.clearTimeout(copiedTimerRef.current), []);
@@ -54,7 +58,7 @@ export default function McpConnectDialog() {
   };
 
   return (
-    <Dialog open={open} onClose={() => setOpen(false)} title={t("dialog.title")}>
+    <Dialog open={open} onClose={handleClose} title={t("dialog.title")}>
       <p className="text-sm text-zinc-600 dark:text-zinc-300">{t("dialog.description")}</p>
       <ol className="mt-2 list-none space-y-1 text-sm text-zinc-600 dark:text-zinc-300">
         <li>{t("dialog.step1")}</li>
@@ -120,7 +124,7 @@ export default function McpConnectDialog() {
         <div className="mt-5 flex justify-end">
           <button
             type="button"
-            onClick={() => setOpen(false)}
+            onClick={handleClose}
             className="rounded-md bg-zinc-900 px-4 py-2 text-sm font-medium text-white hover:bg-zinc-700 dark:bg-zinc-100 dark:text-zinc-900 dark:hover:bg-white"
           >
             {t("dialog.close")}

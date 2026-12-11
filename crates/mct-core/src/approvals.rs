@@ -6,8 +6,8 @@
 //! `approval/decide` / `userInput/answer` on the agent connection.
 
 use crate::models::{now_rfc3339, ApprovalItem, ApprovalStatus, CoreEvent, UserInputItem};
-use std::collections::HashMap;
 use parking_lot::Mutex;
+use std::collections::HashMap;
 use tokio::sync::broadcast;
 
 #[derive(Default)]

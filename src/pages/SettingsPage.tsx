@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { toast, useAppStore } from "../stores/useAppStore";
 import { testMusePath } from "../lib/tauri";
@@ -58,18 +58,19 @@ export default function SettingsPage() {
   const [maxText, setMaxText] = useState("8");
   const [portError, setPortError] = useState<string | null>(null);
   const [maxError, setMaxError] = useState<string | null>(null);
-  const basisSetRef = useRef(false);
 
-  useEffect(() => {
-    if (!settings) return;
+  // Sync draft when the stored settings object changes (React's
+  // "adjust state during render" pattern for derived state).
+  const [prevSettings, setPrevSettings] = useState(settings);
+  if (settings && settings !== prevSettings) {
+    setPrevSettings(settings);
     setDraft({ ...settings });
-    if (!basisSetRef.current) {
-      basisSetRef.current = true;
+    if (!basis) {
       setBasis({ ...settings });
       setPortText(String(settings.mcp_port));
       setMaxText(String(settings.max_concurrent_agents));
     }
-  }, [settings]);
+  }
 
   const dirty =
     draft !== null &&
@@ -135,7 +136,6 @@ export default function SettingsPage() {
       const savedSettings = await saveSettings(normalize(draft));
       setDraft(savedSettings);
       setBasis(savedSettings);
-      basisSetRef.current = true;
       setPortText(String(savedSettings.mcp_port));
       setMaxText(String(savedSettings.max_concurrent_agents));
       setSaved(true);

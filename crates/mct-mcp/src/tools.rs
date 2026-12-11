@@ -172,14 +172,13 @@ pub async fn dispatch_tool(
     match outcome {
         Ok(value) => {
             // Flag full-access spawns in the activity log (AP-09).
-            let flag_message =
-                if matches!(name, "mct_spawn_agent" | "mct_delegate_orchestration")
-                    && arg_str(args, "permission_mode") == Some("full-access")
-                {
-                    Some("full-access".to_string())
-                } else {
-                    None
-                };
+            let flag_message = if matches!(name, "mct_spawn_agent" | "mct_delegate_orchestration")
+                && arg_str(args, "permission_mode") == Some("full-access")
+            {
+                Some("full-access".to_string())
+            } else {
+                None
+            };
             audit(
                 ctx,
                 scope,

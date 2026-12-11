@@ -94,10 +94,19 @@ export default function Dialog({
   const isSheet = variant === "sheet";
 
   return (
+    // Native <dialog> is modal/focusable by itself; the handlers below
+    // implement Escape/backdrop semantics the element cannot do alone.
+    // eslint-disable-next-line jsx-a11y/no-noninteractive-element-interactions
     <dialog
       ref={dialogRef}
       aria-labelledby={titleId}
       onCancel={handleCancel}
+      onKeyDown={(e) => {
+        if (e.key === "Escape") {
+          e.preventDefault();
+          onClose();
+        }
+      }}
       onClick={handleBackdropClick}
       className={
         isSheet

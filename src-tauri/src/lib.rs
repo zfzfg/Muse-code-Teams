@@ -14,11 +14,11 @@ use mct_core::models::{
 use mct_core::orchestrator::{DelegationRegistry, OrchestratorService};
 use mct_core::settings::{AppSettings, SharedSettings};
 use mct_mcp::McpRuntime;
+use parking_lot::Mutex;
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, Ordering};
-use parking_lot::Mutex;
 use std::sync::Arc;
 use tauri::{Emitter, Manager, State};
 use tauri_plugin_autostart::ManagerExt;
@@ -287,7 +287,10 @@ async fn spawn_agent_ui(
     };
     let workspace_path = PathBuf::from(&request.workspace);
     if !workspace_path.is_dir() {
-        return Err(format!("workspace does not exist: {}", workspace_path.display()));
+        return Err(format!(
+            "workspace does not exist: {}",
+            workspace_path.display()
+        ));
     }
     let mut spawn = SpawnAgentRequest::worker(request.prompt, workspace_path);
     spawn.team_id = request.team_id;
@@ -641,10 +644,7 @@ async fn delegate_orchestration_ui(
         None => None,
     };
     if !PathBuf::from(&request.workspace).is_dir() {
-        return Err(format!(
-            "workspace does not exist: {}",
-            request.workspace
-        ));
+        return Err(format!("workspace does not exist: {}", request.workspace));
     }
     let handle = state
         .orchestrator

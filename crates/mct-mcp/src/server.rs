@@ -197,10 +197,8 @@ pub fn build_router(state: McpState) -> Router {
 /// Origins a browser may legitimately send to this local server:
 /// the Tauri webview itself and local preview origins on our port.
 fn is_allowed_origin(origin: &str, port: u16) -> bool {
-    matches!(
-        origin,
-        "tauri://localhost" | "http://tauri.localhost"
-    ) || origin == format!("http://127.0.0.1:{port}")
+    matches!(origin, "tauri://localhost" | "http://tauri.localhost")
+        || origin == format!("http://127.0.0.1:{port}")
         || origin == format!("http://localhost:{port}")
 }
 
@@ -220,11 +218,7 @@ fn rpc_forbidden(message: &str) -> Response {
 /// `/health` (which strips its counters when an `Origin` is present;
 /// see `handle_health`). Non-browser MCP clients send no `Origin`
 /// and a `127.0.0.1:<port>` `Host`, so they pass through.
-async fn guard_local_request(
-    State(state): State<McpState>,
-    req: Request,
-    next: Next,
-) -> Response {
+async fn guard_local_request(State(state): State<McpState>, req: Request, next: Next) -> Response {
     if req.uri().path() == "/health" {
         return next.run(req).await;
     }

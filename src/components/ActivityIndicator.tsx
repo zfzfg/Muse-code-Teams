@@ -59,16 +59,20 @@ export default function ActivityIndicator({ agentId }: { agentId: string }) {
       const reduced = window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
       if (reduced) return;
     }
-    setFlash(true);
+    const raf = window.requestAnimationFrame(() => setFlash(true));
     const timer = window.setTimeout(() => setFlash(false), 120);
-    return () => window.clearTimeout(timer);
+    return () => {
+      window.cancelAnimationFrame(raf);
+      window.clearTimeout(timer);
+    };
   }, [lastTs]);
 
   const heights = bucketHeights(stamps ?? []);
+  const activityLabel = useLastActivityLabel(agentId);
   return (
     <span
       aria-hidden
-      title={lastTs ? i18n.t("inspector.lastActivityAgo", { count: Math.max(0, Math.floor((Date.now() - lastTs) / 1000)) }) : undefined}
+      title={activityLabel}
       className="inline-flex shrink-0 items-end text-live"
       style={{ opacity: flash ? 1 : 0.55, transition: "opacity 120ms ease" }}
     >

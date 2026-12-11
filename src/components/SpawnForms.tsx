@@ -25,8 +25,12 @@ export function PermissionRadio({
         {PERMISSIONS.map((option) => {
           const isFull = option === "full-access";
           return (
+            // Wraps the radio and links via htmlFor; the dynamic text
+            // expression is not statically visible to jsx-a11y.
+            // eslint-disable-next-line jsx-a11y/label-has-associated-control
             <label
               key={option}
+              htmlFor={`${name}-${option}`}
               className={`flex cursor-pointer items-start gap-2 rounded-md border px-2.5 py-1.5 text-sm ${
                 value === option
                   ? "border-accent bg-accent/10"
@@ -34,6 +38,7 @@ export function PermissionRadio({
               }`}
             >
               <input
+                id={`${name}-${option}`}
                 type="radio"
                 name={name}
                 value={option}

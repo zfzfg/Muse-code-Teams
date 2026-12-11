@@ -69,7 +69,9 @@ async fn http_raw(
     payload: Option<&Value>,
     headers: &[(&str, &str)],
 ) -> HttpResponse {
-    let text = payload.map(|p| serde_json::to_string(p).unwrap()).unwrap_or_default();
+    let text = payload
+        .map(|p| serde_json::to_string(p).unwrap())
+        .unwrap_or_default();
     let mut request = format!("{method} {path} HTTP/1.1\r\n");
     let mut has_host = false;
     for (name, value) in headers {
@@ -311,7 +313,11 @@ async fn mcp_external_scope_gate_auth_and_tools() {
         &[("Origin", "https://evil.example")],
     )
     .await;
-    assert_eq!(health_browser.status, 200, "health: {}", health_browser.body);
+    assert_eq!(
+        health_browser.status, 200,
+        "health: {}",
+        health_browser.body
+    );
     assert!(health_browser.body.get("active_agents").is_none());
     assert!(health_browser.body.get("pending_approvals").is_none());
     // /health without Origin keeps the full payload.

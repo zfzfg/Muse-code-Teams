@@ -90,9 +90,8 @@ export default function AgentInspector() {
 
   // Stick-to-bottom: only follow new output while the user is within
   // 48 px of the end; otherwise offer a jump button (AP-11).
+  // Per-agent reset happens via the keyed remount in DashboardPage.
   useEffect(() => {
-    stickRef.current = true;
-    setShowNew(false);
     const el = scrollRef.current;
     if (el) el.scrollTop = el.scrollHeight;
   }, [agent?.agent_id]);
@@ -429,7 +428,7 @@ export default function AgentInspector() {
           )}
         </div>
 
-        {showNew && !stickRef.current ? (
+        {showNew ? (
           <button
             type="button"
             onClick={jumpToBottom}

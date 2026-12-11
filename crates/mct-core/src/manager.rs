@@ -15,11 +15,11 @@ use mct_msp::client::{ConnectConfig, MspConnection};
 use mct_msp::protocol::{
     find_model, new_uuid_v7, validate_reasoning_effort, ModelEntry, VALID_EFFORTS,
 };
+use parking_lot::Mutex;
 use serde_json::{json, Value};
 use std::collections::{HashMap, HashSet};
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
-use parking_lot::Mutex;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 use tokio::sync::broadcast;
@@ -175,9 +175,7 @@ impl TeamManager {
                 .unwrap_or_else(|| self.settings().default_permission_mode),
             created_at: now_rfc3339(),
         };
-        self.teams
-            .lock()
-            .insert(team.id.clone(), team.clone());
+        self.teams.lock().insert(team.id.clone(), team.clone());
         let _ = self.events.send(CoreEvent {
             kind: "team-updated".to_string(),
             agent_id: None,
@@ -431,9 +429,7 @@ impl TeamManager {
             seq: std::sync::atomic::AtomicU64::new(0),
             finished: AtomicBool::new(false),
         });
-        self.agents
-            .lock()
-            .insert(agent_id.clone(), entry.clone());
+        self.agents.lock().insert(agent_id.clone(), entry.clone());
         self.active_count.fetch_add(1, Ordering::SeqCst);
 
         self.spawn_pumps(entry.clone());
@@ -879,10 +875,7 @@ fn handle_notification(
                 params.get("itemId").and_then(Value::as_str),
                 params.get("delta").and_then(Value::as_str),
             ) {
-                entry
-                    .item_deltas
-                    .lock()
-                    .insert(item_id.to_string());
+                entry.item_deltas.lock().insert(item_id.to_string());
                 let kind = entry
                     .item_kinds
                     .lock()
@@ -1215,7 +1208,15 @@ fn remember_item(entry: &AgentEntry, params: &Value, item: &Value) {
         let timeline_kind = timeline_kind_of(&kind).to_string();
         entry.item_kinds.lock().insert(id.clone(), kind);
         entry.update(|s| {
-            timeline_upsert(&mut s.timeline, &id, &timeline_kind, None, status, name, None);
+            timeline_upsert(
+                &mut s.timeline,
+                &id,
+                &timeline_kind,
+                None,
+                status,
+                name,
+                None,
+            );
         });
     }
 }
@@ -1487,14 +1488,30 @@ mod tests {
     fn timeline_upsert_appends_in_place_and_caps() {
         let mut timeline: Vec<TimelineItem> = Vec::new();
         timeline_upsert(&mut timeline, "a", "output", Some("hel"), None, None, None);
-        timeline_upsert(&mut timeline, "b", "tool", None, Some("running".into()), Some("shell".into()), None);
+        timeline_upsert(
+            &mut timeline,
+            "b",
+            "tool",
+            None,
+            Some("running".into()),
+            Some("shell".into()),
+            None,
+        );
         timeline_upsert(&mut timeline, "a", "output", Some("lo"), None, None, None);
         assert_eq!(timeline.len(), 2);
         assert_eq!(timeline[0].id, "a");
         assert_eq!(timeline[0].text, "hello");
         assert_eq!(timeline[1].kind, "tool");
         for i in 0..600 {
-            timeline_upsert(&mut timeline, &format!("item-{i}"), "output", None, None, None, None);
+            timeline_upsert(
+                &mut timeline,
+                &format!("item-{i}"),
+                "output",
+                None,
+                None,
+                None,
+                None,
+            );
         }
         assert_eq!(timeline.len(), MAX_TIMELINE_ITEMS);
     }

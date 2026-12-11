@@ -6,10 +6,10 @@
 
 use crate::models::{now_rfc3339, AgentSnapshot, AuditEntry, CoreEvent};
 use anyhow::Result;
+use parking_lot::Mutex;
 use std::collections::VecDeque;
 use std::io::Write;
 use std::path::PathBuf;
-use parking_lot::Mutex;
 use tokio::sync::broadcast;
 
 const MAX_MEMORY_ENTRIES: usize = 500;
@@ -198,7 +198,11 @@ impl HistoryStore {
     }
 
     pub fn get(&self, agent_id: &str) -> Option<AgentSnapshot> {
-        self.entries.lock().iter().find(|s| s.agent_id == agent_id).cloned()
+        self.entries
+            .lock()
+            .iter()
+            .find(|s| s.agent_id == agent_id)
+            .cloned()
     }
 
     pub fn clear(&self) {

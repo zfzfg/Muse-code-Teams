@@ -1,0 +1,6 @@
+dist
+node_modules
+target
+src-tauri/gen
+docs/msp-schema
+pnpm-lock.yaml

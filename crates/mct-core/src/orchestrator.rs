@@ -10,11 +10,11 @@
 use crate::manager::{SpawnAgentRequest, TeamManager};
 use crate::models::{AgentRole, AgentSnapshot, PermissionMode};
 use anyhow::{Context, Result};
+use parking_lot::Mutex;
 use serde::{Deserialize, Serialize};
 use serde_json::json;
 use std::collections::HashMap;
 use std::path::PathBuf;
-use parking_lot::Mutex;
 use std::sync::Arc;
 use std::time::Duration;
 use tokio::sync::oneshot;
@@ -72,10 +72,7 @@ impl DelegationRegistry {
     }
 
     pub fn context_for(&self, token: &str) -> Option<DelegationContext> {
-        self.slots
-            .lock()
-            .get(token)
-            .map(|s| s.context.clone())
+        self.slots.lock().get(token).map(|s| s.context.clone())
     }
 
     pub fn is_valid(&self, token: &str) -> bool {

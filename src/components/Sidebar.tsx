@@ -189,13 +189,27 @@ export default function Sidebar({ showTree }: { showTree: boolean }) {
         </>
       ) : null}
 
-      <div
-        role="separator"
-        aria-orientation="vertical"
+      <button
+        type="button"
         aria-label={t("dashboard.toggleSidebar")}
         title={t("dashboard.toggleSidebar")}
         onMouseDown={startResize}
-        className="absolute inset-y-0 -right-1 w-2 cursor-col-resize touch-none"
+        onKeyDown={(e) => {
+          if (e.key === "ArrowLeft" || e.key === "ArrowRight") {
+            e.preventDefault();
+            const next = Math.min(
+              480,
+              Math.max(240, width + (e.key === "ArrowRight" ? 16 : -16)),
+            );
+            setWidth(next);
+            try {
+              window.localStorage.setItem(WIDTH_KEY, String(next));
+            } catch {
+              // storage unavailable
+            }
+          }
+        }}
+        className="absolute inset-y-0 -right-1 w-2 cursor-col-resize touch-none border-0 bg-transparent p-0"
       />
     </aside>
   );
