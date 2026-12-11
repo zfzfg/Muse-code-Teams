@@ -25,6 +25,29 @@ export interface ToastItem {
 }
 
 let toastSeq = 0;
+let lastApprovalToastAt = 0;
+
+/** Windows notification when approvals arrive while unfocused. */
+async function notifyApprovalWaiting(message: string) {
+  if (typeof window === "undefined") return;
+  if (!document.hidden && document.hasFocus()) return;
+  try {
+    const mod = await import("@tauri-apps/plugin-notification");
+    let granted = await mod.isPermissionGranted();
+    if (!granted) {
+      granted = (await mod.requestPermission()) === "granted";
+    }
+    if (granted) {
+      mod.sendNotification({ title: i18n.t("approvals.title"), body: message });
+    }
+    return;
+  } catch {
+    // Browser preview fallback.
+    if ("Notification" in window && Notification.permission === "granted") {
+      new Notification(i18n.t("approvals.title"), { body: message });
+    }
+  }
+}
 
 interface AppStore {
   loaded: boolean;
@@ -269,8 +292,24 @@ export const useAppStore = create<AppStore>((set, get) => ({
     }
     if (event.kind === "approval-updated") {
       void state.refreshPending();
-      if (event.agent) {
-        set({ approvalsOpen: true });
+      // Never auto-open the drawer: it would steal focus (e.g. while
+      // typing in the steer field). Toast + optional OS notification.
+      const nowTs = Date.now();
+      if (nowTs - lastApprovalToastAt > 2000) {
+        lastApprovalToastAt = nowTs;
+        const agentId = event.agent_id ?? event.agent?.agent_id;
+        const known = agentId ? state.agents[agentId] : undefined;
+        const label =
+          known?.model_id ??
+          (agentId ? `${agentId.slice(0, 8)}…` : i18n.t("approvals.anonymousAgent"));
+        const message = i18n.t("approvals.waitingToast", { agent: label });
+        get().pushToast({
+          kind: "info",
+          message,
+          actionLabel: i18n.t("approvals.openAction"),
+          onAction: () => get().setApprovalsOpen(true),
+        });
+        void notifyApprovalWaiting(message);
       }
     }
     if (event.kind === "team-updated") {

@@ -3,6 +3,7 @@ import { useTranslation } from "react-i18next";
 import { useAppStore } from "../stores/useAppStore";
 import { answerUserInput, decideApproval } from "../lib/tauri";
 import type { ApprovalItem, UserInputAnswer } from "../types/api";
+import { Sheet } from "./ui/Dialog";
 
 function isAllowDecision(decision: string | null): boolean {
   return (
@@ -64,23 +65,35 @@ function ApprovalCard({ item }: { item: ApprovalItem }) {
       {error ? (
         <p className="mt-2 text-sm text-danger-text dark:text-danger-text" role="alert">{error}</p>
       ) : null}
-      <div className="mt-2.5 flex flex-wrap gap-2">
-        {item.choices.map((choice) => {
-          const allow = isAllowDecision(choice.decision);
-          return (
+      <div className="mt-2.5 flex flex-wrap items-center gap-2">
+        {[...item.choices]
+          .map((choice) => {
+            const allow = isAllowDecision(choice.decision);
+            const isSession = choice.scope === "session";
+            // Order: deny (secondary, left) — session allow (neutral)
+            // — once allow (primary, right). The destructive choice is
+            // never the primary/first focused button.
+            const weight = !allow ? 0 : isSession ? 1 : 2;
+            return { choice, allow, isSession, weight };
+          })
+          .sort((a, b) => a.weight - b.weight)
+          .map(({ choice, allow, isSession, weight }) => (
             <button
               key={choice.choice_id}
               type="button"
               disabled={busy}
               onClick={() => void decide(choice.choice_id, allow)}
-              className={`rounded-md px-3 py-1.5 text-sm font-medium text-white disabled:opacity-50 ${
-                allow ? "bg-accent hover:bg-accent/90" : "bg-danger hover:bg-danger/90"
+              className={`rounded-md px-3 py-1.5 text-sm font-medium disabled:opacity-50 ${
+                weight === 2
+                  ? "ml-auto bg-accent text-white hover:bg-accent/90"
+                  : isSession
+                    ? "bg-zinc-200 text-fg hover:bg-zinc-300 dark:bg-zinc-700 dark:hover:bg-zinc-600"
+                    : "border border-danger-text text-danger-text hover:bg-danger/10"
               }`}
             >
               {choice.label || choice.choice_id}
             </button>
-          );
-        })}
+          ))}
       </div>
     </article>
   );
@@ -224,48 +237,38 @@ export default function ApprovalDrawer() {
   const pending = useAppStore((s) => s.pending);
   const count = pending.approvals.length + pending.user_inputs.length;
 
-  if (!open) return null;
-
   return (
-    <div className="fixed inset-0 z-40 flex justify-end" role="dialog" aria-modal="true" aria-label={t("approvals.title")}>
-      <button
-        type="button"
-        aria-label={t("common.close")}
-        className="flex-1 cursor-default bg-black/40"
-        onClick={() => setOpen(false)}
-      />
-      <aside className="nice-scroll flex w-full max-w-md flex-col overflow-y-auto border-l border-zinc-200 bg-white shadow-2xl dark:border-zinc-800 dark:bg-zinc-900">
-        <div className="flex items-center justify-between border-b border-zinc-200 px-4 py-3 dark:border-zinc-800">
-          <h2 className="text-base font-bold">
-            {t("approvals.title")}
-            {count > 0 ? <span className="ml-2 rounded-full bg-attention px-2 py-0.5 text-xs font-bold text-attention-fg">{count}</span> : null}
-          </h2>
-          <button
-            type="button"
-            onClick={() => setOpen(false)}
-            className="rounded-md px-2 py-1 text-zinc-500 hover:bg-zinc-100 dark:hover:bg-zinc-800"
-            aria-label={t("common.close")}
-          >
-            ✕
-          </button>
-        </div>
-        <div className="space-y-3 p-3">
-          {count === 0 ? (
-            <p className="py-8 text-center text-sm text-zinc-500 dark:text-fg-muted">{t("approvals.empty")}</p>
+    <Sheet
+      open={open}
+      onClose={() => setOpen(false)}
+      title={
+        <>
+          {t("approvals.title")}
+          {count > 0 ? (
+            <span className="ml-2 rounded-full bg-attention px-2 py-0.5 text-xs font-bold text-attention-fg">
+              {count}
+            </span>
           ) : null}
-          {pending.approvals.map((item) => (
-            <ApprovalCard key={item.id} item={item} />
-          ))}
-          {pending.user_inputs.map((item) => (
-            <UserInputCard
-              key={item.id}
-              itemId={item.id}
-              agentId={item.agent_id}
-              questions={Array.isArray(item.questions) ? item.questions : []}
-            />
-          ))}
-        </div>
-      </aside>
-    </div>
+        </>
+      }
+      panelClassName="p-0"
+    >
+      <div className="space-y-3 p-3">
+        {count === 0 ? (
+          <p className="py-8 text-center text-sm text-zinc-500 dark:text-fg-muted">{t("approvals.empty")}</p>
+        ) : null}
+        {pending.approvals.map((item) => (
+          <ApprovalCard key={item.id} item={item} />
+        ))}
+        {pending.user_inputs.map((item) => (
+          <UserInputCard
+            key={item.id}
+            itemId={item.id}
+            agentId={item.agent_id}
+            questions={Array.isArray(item.questions) ? item.questions : []}
+          />
+        ))}
+      </div>
+    </Sheet>
   );
 }

@@ -3,6 +3,7 @@ import { useTranslation } from "react-i18next";
 import { useAppStore } from "../stores/useAppStore";
 import { getMcpConnectInfo } from "../lib/tauri";
 import type { McpConnectInfo } from "../types/api";
+import Dialog from "./ui/Dialog";
 
 export default function McpConnectDialog() {
   const { t } = useTranslation();
@@ -36,8 +37,6 @@ export default function McpConnectDialog() {
     void loadInfo();
   }, [open, loadInfo]);
 
-  if (!open) return null;
-
   const copyCommand = async () => {
     if (!info) return;
     try {
@@ -50,26 +49,8 @@ export default function McpConnectDialog() {
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4" role="dialog" aria-modal="true" aria-label={t("dialog.title")}>
-      <button
-        type="button"
-        aria-label={t("common.close")}
-        className="absolute inset-0 cursor-default bg-black/50"
-        onClick={() => setOpen(false)}
-      />
-      <div className="relative w-full max-w-2xl rounded-xl border border-zinc-200 bg-white p-5 shadow-2xl dark:border-zinc-700 dark:bg-zinc-900">
-        <div className="mb-2 flex items-start justify-between gap-4">
-          <h2 className="text-lg font-bold">{t("dialog.title")}</h2>
-          <button
-            type="button"
-            onClick={() => setOpen(false)}
-            className="rounded-md px-2 py-1 text-zinc-500 hover:bg-zinc-100 dark:hover:bg-zinc-800"
-            aria-label={t("common.close")}
-          >
-            ✕
-          </button>
-        </div>
-        <p className="text-sm text-zinc-600 dark:text-zinc-300">{t("dialog.description")}</p>
+    <Dialog open={open} onClose={() => setOpen(false)} title={t("dialog.title")}>
+      <p className="text-sm text-zinc-600 dark:text-zinc-300">{t("dialog.description")}</p>
 
         {info ? (
           <>
@@ -136,7 +117,6 @@ export default function McpConnectDialog() {
             {t("dialog.close")}
           </button>
         </div>
-      </div>
-    </div>
+    </Dialog>
   );
 }

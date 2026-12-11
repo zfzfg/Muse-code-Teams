@@ -47,6 +47,7 @@
     "noAgents": "No agents yet.",
     "noAgentsHint": "Start a worker below or connect Claude Code through the MCP endpoint.",
     "stop": "Stop",
+    "checkApproval": "Review",
     "expand": "Expand",
     "collapse": "Collapse"
   },
@@ -108,7 +109,9 @@
     "submitAnswers": "Send answers",
     "freeTextPlaceholder": "Free text (optional) …",
     "notePlaceholder": "Note (optional) …",
-    "answerAllRequired": "Please answer every question."
+    "answerAllRequired": "Please answer every question.",
+    "waitingToast": "Agent {{agent}} is waiting for approval.",
+    "openAction": "Open"
   },
   "dialog": {
     "title": "Connect Claude Code to MCT",

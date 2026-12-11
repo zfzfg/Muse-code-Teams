@@ -38,6 +38,7 @@ function AgentRow({
   const selectedAgentId = useAppStore((s) => s.selectedAgentId);
   const selectAgent = useAppStore((s) => s.selectAgent);
   const loadAll = useAppStore((s) => s.loadAll);
+  const setApprovalsOpen = useAppStore((s) => s.setApprovalsOpen);
   // Narrow selection: output/reasoning changes (token deltas) do not
   // re-render this row; only displayed metadata does.
   const agent = useAppStore(
@@ -97,6 +98,15 @@ function AgentRow({
           {agent.reasoning_effort ? <MiniBadge>{agent.reasoning_effort}</MiniBadge> : null}
           <span className="truncate text-xs text-zinc-500 dark:text-fg-muted">{t(`status.${agent.status}`)}</span>
         </button>
+        {agent.status === "waiting_approval" || agent.status === "waiting_input" ? (
+          <button
+            type="button"
+            onClick={() => setApprovalsOpen(true)}
+            className="shrink-0 rounded bg-attention px-1.5 py-0.5 text-xs font-bold text-attention-fg"
+          >
+            {t("tree.checkApproval")}
+          </button>
+        ) : null}
         {isLive(agent) ? (
           <button
             type="button"
