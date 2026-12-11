@@ -11,8 +11,8 @@ pub mod storage;
 pub use approvals::ApprovalQueue;
 pub use manager::{SpawnAgentRequest, TeamManager, DEFAULT_EFFORT};
 pub use models::{
-    pick_choice, AgentRole, AgentSnapshot, AgentStatus, ApprovalItem, AuditEntry, CoreEvent,
-    PermissionMode, Team,
+    pick_choice, AgentDelta, AgentRole, AgentSnapshot, AgentStatus, ApprovalItem, AuditEntry,
+    CoreEvent, PermissionMode, Team,
 };
 pub use orchestrator::{
     DelegateRequest, DelegationContext, DelegationHandle, DelegationRegistry, OrchestrationReport,

@@ -63,6 +63,7 @@ export interface AgentSnapshot {
   context_window: number | null;
   error: string | null;
   result_summary: string | null;
+  seq: number;
   created_at: string;
   updated_at: string;
   finished_at: string | null;
@@ -129,6 +130,16 @@ export interface AuditEntry {
   message: string | null;
 }
 
+export interface AgentDelta {
+  agent_id: string;
+  item_id: string | null;
+  output_append: string | null;
+  reasoning_append: string | null;
+  status: AgentStatus | null;
+  seq_from: number;
+  seq: number;
+}
+
 export interface CoreEvent {
   kind: string;
   agent_id: string | null;
@@ -137,6 +148,7 @@ export interface CoreEvent {
   approval: ApprovalItem | null;
   user_input: UserInputItem | null;
   audit: AuditEntry | null;
+  delta: AgentDelta | null;
   message: string | null;
   at: string;
 }

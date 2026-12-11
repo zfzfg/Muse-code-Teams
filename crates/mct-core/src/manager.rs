@@ -4,8 +4,8 @@
 
 use crate::approvals::ApprovalQueue;
 use crate::models::{
-    now_rfc3339, AgentRole, AgentSnapshot, AgentStatus, ApprovalChoiceView, ApprovalItem,
-    ApprovalStatus, CoreEvent, PermissionMode, Team, ToolCallRecord, UserInputItem,
+    now_rfc3339, AgentDelta, AgentRole, AgentSnapshot, AgentStatus, ApprovalChoiceView,
+    ApprovalItem, ApprovalStatus, CoreEvent, PermissionMode, Team, ToolCallRecord, UserInputItem,
 };
 use crate::settings::{AppSettings, SharedSettings};
 use crate::storage::AuditStore;
@@ -71,12 +71,20 @@ pub struct AgentEntry {
     pub turn_id: Mutex<Option<String>>,
     pub item_kinds: Mutex<HashMap<String, String>>,
     pub item_deltas: Mutex<HashSet<String>>,
+    /// Monotonic delta sequence; stamped onto snapshots/deltas.
+    pub seq: std::sync::atomic::AtomicU64,
     finished: AtomicBool,
 }
 
 impl AgentEntry {
     fn snapshot(&self) -> AgentSnapshot {
-        self.snapshot.lock().unwrap().clone()
+        let mut snap = self.snapshot.lock().unwrap().clone();
+        snap.seq = self.seq.load(Ordering::SeqCst);
+        snap
+    }
+
+    fn next_seq(&self) -> u64 {
+        self.seq.fetch_add(1, Ordering::SeqCst) + 1
     }
 
     fn update<F: FnOnce(&mut AgentSnapshot)>(&self, f: F) {
@@ -175,6 +183,7 @@ impl TeamManager {
             user_input: None,
             audit: None,
             message: Some(team.name.clone()),
+            delta: None,
             at: now_rfc3339(),
         });
         team
@@ -402,6 +411,7 @@ impl TeamManager {
             context_window: None,
             error: None,
             result_summary: None,
+            seq: 0,
             created_at: now_rfc3339(),
             updated_at: now_rfc3339(),
             finished_at: None,
@@ -412,6 +422,7 @@ impl TeamManager {
             turn_id: Mutex::new(None),
             item_kinds: Mutex::new(HashMap::new()),
             item_deltas: Mutex::new(HashSet::new()),
+            seq: std::sync::atomic::AtomicU64::new(0),
             finished: AtomicBool::new(false),
         });
         self.agents
@@ -854,17 +865,39 @@ fn handle_notification(
                     .and_then(Value::as_str)
                     .unwrap_or("text");
                 let reasoning_field = field.starts_with("summary") || is_reasoning_kind(&kind);
-                entry.update(|s| {
-                    if reasoning_field && field != "output" {
-                        s.append_reasoning(delta);
-                    } else {
-                        s.append_output(delta);
-                    }
-                    if matches!(s.status, AgentStatus::Starting) {
-                        s.status = AgentStatus::Running;
-                    }
-                });
-                let _ = events.send(CoreEvent::agent_updated(entry.snapshot()));
+                let status = {
+                    // Clone the snapshot fields we need under the lock
+                    // via update's closure return through a cell.
+                    let mut status = AgentStatus::Running;
+                    entry.update(|s| {
+                        if reasoning_field && field != "output" {
+                            s.append_reasoning(delta);
+                        } else {
+                            s.append_output(delta);
+                        }
+                        if matches!(s.status, AgentStatus::Starting) {
+                            s.status = AgentStatus::Running;
+                        }
+                        status = s.status;
+                    });
+                    status
+                };
+                let seq = entry.next_seq();
+                let (output_append, reasoning_append) = if reasoning_field && field != "output" {
+                    (None, Some(delta.to_string()))
+                } else {
+                    (Some(delta.to_string()), None)
+                };
+                let agent_id = entry.snapshot().agent_id;
+                let _ = events.send(CoreEvent::agent_delta(AgentDelta {
+                    agent_id,
+                    item_id: Some(item_id.to_string()),
+                    output_append,
+                    reasoning_append,
+                    status: Some(status),
+                    seq_from: seq,
+                    seq,
+                }));
             }
         }
         "item/completed" => {

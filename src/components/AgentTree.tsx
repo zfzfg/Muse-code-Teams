@@ -1,22 +1,34 @@
 import { useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
+import { useShallow } from "zustand/react/shallow";
 import { useAppStore } from "../stores/useAppStore";
-import type { AgentSnapshot } from "../types/api";
+import type { AgentRole, AgentStatus, PermissionMode } from "../types/api";
 import { stopAgent } from "../lib/tauri";
 import { MiniBadge, shortId, STATUS_DOT } from "./badges";
 
-function isLive(agent: AgentSnapshot) {
-  return agent.status === "running" || agent.status === "starting" || agent.status.startsWith("waiting");
+interface AgentMeta {
+  agent_id: string;
+  team_id: string;
+  role: AgentRole;
+  status: AgentStatus;
+  model_id: string | null;
+  reasoning_effort: string | null;
+  permission_mode: PermissionMode;
+  parent_agent_id: string | null;
+}
+
+function isLive(meta: AgentMeta) {
+  return meta.status === "running" || meta.status === "starting" || meta.status.startsWith("waiting");
 }
 
 function AgentRow({
-  agent,
+  agentId,
   depth,
   expanded,
   onToggle,
   children,
 }: {
-  agent: AgentSnapshot;
+  agentId: string;
   depth: number;
   expanded: boolean;
   onToggle: (id: string) => void;
@@ -26,6 +38,25 @@ function AgentRow({
   const selectedAgentId = useAppStore((s) => s.selectedAgentId);
   const selectAgent = useAppStore((s) => s.selectAgent);
   const loadAll = useAppStore((s) => s.loadAll);
+  // Narrow selection: output/reasoning changes (token deltas) do not
+  // re-render this row; only displayed metadata does.
+  const agent = useAppStore(
+    useShallow((s): AgentMeta | null => {
+      const a = s.agents[agentId];
+      if (!a) return null;
+      return {
+        agent_id: a.agent_id,
+        team_id: a.team_id,
+        role: a.role,
+        status: a.status,
+        model_id: a.model_id,
+        reasoning_effort: a.reasoning_effort,
+        permission_mode: a.permission_mode,
+        parent_agent_id: a.parent_agent_id,
+      };
+    }),
+  );
+  if (!agent) return null;
   const selected = selectedAgentId === agent.agent_id;
   const hasChildren = !!children;
 
@@ -86,9 +117,27 @@ function AgentRow({
 export default function AgentTree() {
   const { t } = useTranslation();
   const teams = useAppStore((s) => s.teams);
-  const agents = useAppStore((s) => s.agents);
   const mcpPort = useAppStore((s) => s.mcpPort);
   const [collapsed, setCollapsed] = useState<Set<string>>(new Set());
+
+  // Metadata-only subscription: the key changes on status/model/etc.
+  // changes, but not when output text streams in via deltas.
+  const metaKey = useAppStore((s) =>
+    Object.values(s.agents)
+      .map((a) =>
+        [
+          a.agent_id,
+          a.team_id,
+          a.role,
+          a.status,
+          a.model_id ?? "",
+          a.reasoning_effort ?? "",
+          a.parent_agent_id ?? "",
+          a.permission_mode,
+        ].join("|"),
+      )
+      .join("\n"),
+  );
 
   const toggle = (id: string) =>
     setCollapsed((prev) => {
@@ -98,31 +147,49 @@ export default function AgentTree() {
       return next;
     });
 
-  const byId = agents;
+  const metas = useMemo<AgentMeta[]>(() => {
+    if (!metaKey) return [];
+    return metaKey.split("\n").map((line) => {
+      const [agent_id, team_id, role, status, model_id, reasoning_effort, parent_agent_id, permission_mode] =
+        line.split("|");
+      return {
+        agent_id,
+        team_id,
+        role: role as AgentRole,
+        status: status as AgentStatus,
+        model_id: model_id || null,
+        reasoning_effort: reasoning_effort || null,
+        parent_agent_id: parent_agent_id || null,
+        permission_mode: permission_mode as PermissionMode,
+      };
+    });
+  }, [metaKey]);
+
+  const byId = useMemo(() => new Set(metas.map((m) => m.agent_id)), [metas]);
+
   const childrenOf = useMemo(() => {
-    const map = new Map<string, AgentSnapshot[]>();
-    for (const agent of Object.values(agents)) {
-      if (agent.parent_agent_id) {
-        const list = map.get(agent.parent_agent_id) ?? [];
-        list.push(agent);
-        map.set(agent.parent_agent_id, list);
+    const map = new Map<string, AgentMeta[]>();
+    for (const meta of metas) {
+      if (meta.parent_agent_id) {
+        const list = map.get(meta.parent_agent_id) ?? [];
+        list.push(meta);
+        map.set(meta.parent_agent_id, list);
       }
     }
     return map;
-  }, [agents]);
+  }, [metas]);
 
-  const renderAgent = (agent: AgentSnapshot, depth: number): React.ReactNode => {
-    const kids = childrenOf.get(agent.agent_id) ?? [];
+  const renderAgent = (meta: AgentMeta, depth: number): React.ReactNode => {
+    const kids = childrenOf.get(meta.agent_id) ?? [];
     return (
-      <AgentRow key={agent.agent_id} agent={agent} depth={depth} expanded={!collapsed.has(agent.agent_id)} onToggle={toggle}>
+      <AgentRow key={meta.agent_id} agentId={meta.agent_id} depth={depth} expanded={!collapsed.has(meta.agent_id)} onToggle={toggle}>
         {kids.map((kid) => renderAgent(kid, depth + 1))}
       </AgentRow>
     );
   };
 
-  const allAgents = Object.values(byId);
-  const hasAny = allAgents.length > 0;
-  const orphanAgents = allAgents.filter((a) => !teams.some((team) => team.id === a.team_id));
+  const hasAny = metas.length > 0;
+  const orphanAgents = metas.filter((a) => !teams.some((team) => team.id === a.team_id));
 
   return (
     <section aria-label={t("tree.teams")} className="flex min-h-0 flex-1 flex-col">
@@ -144,12 +211,10 @@ export default function AgentTree() {
         ) : null}
 
         {teams.map((team) => {
-          const teamAgents = allAgents.filter((a) => a.team_id === team.id);
+          const teamAgents = metas.filter((a) => a.team_id === team.id);
           const teamOrchestrators = teamAgents.filter((a) => a.role === "orchestrator");
-          // Workers render nested under their parent; workers whose
-          // parent is missing render as standalone roots.
           const visibleStandalone = teamAgents.filter(
-            (a) => a.role !== "orchestrator" && (!a.parent_agent_id || !byId[a.parent_agent_id]),
+            (a) => a.role !== "orchestrator" && (!a.parent_agent_id || !byId.has(a.parent_agent_id)),
           );
           return (
             <div key={team.id} className="mb-3">
@@ -162,13 +227,13 @@ export default function AgentTree() {
                   <MiniBadge>{t(`permission.${team.permission_mode}`)}</MiniBadge>
                 </span>
               </div>
-              {teamOrchestrators.map((agent) => renderAgent(agent, 0))}
-              {visibleStandalone.map((agent) => renderAgent(agent, 0))}
+              {teamOrchestrators.map((meta) => renderAgent(meta, 0))}
+              {visibleStandalone.map((meta) => renderAgent(meta, 0))}
             </div>
           );
         })}
 
-        {orphanAgents.map((agent) => renderAgent(agent, 0))}
+        {orphanAgents.map((meta) => renderAgent(meta, 0))}
       </div>
     </section>
   );

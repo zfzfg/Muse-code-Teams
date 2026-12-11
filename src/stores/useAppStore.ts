@@ -1,5 +1,6 @@
 import { create } from "zustand";
 import type {
+  AgentDelta,
   AgentSnapshot,
   AppSettings,
   AuditEntry,
@@ -25,6 +26,9 @@ interface AppStore {
   mcpUrl: string;
   teams: Team[];
   agents: Record<string, AgentSnapshot>;
+  agentSeq: Record<string, number>;
+  /** Recent delta timestamps per agent (AP-12 activity indicator). */
+  agentActivity: Record<string, number[]>;
   selectedAgentId: string | null;
   pending: PendingApprovalsDto;
   audit: AuditEntry[];
@@ -40,6 +44,8 @@ interface AppStore {
   refreshAudit: () => Promise<void>;
   refreshModels: (force: boolean) => Promise<void>;
   applyCoreEvent: (event: CoreEvent) => void;
+  applyAgentDelta: (delta: AgentDelta) => void;
+  reloadAgent: (agentId: string) => Promise<void>;
   applyMcpStatus: (payload: { enabled: boolean; port: number; url?: string }) => void;
   selectAgent: (id: string | null) => void;
   setPage: (page: Page) => void;
@@ -49,6 +55,12 @@ interface AppStore {
   setTheme: (theme: "dark" | "light") => Promise<void>;
   setUiLanguage: (lang: AppLanguage) => Promise<void>;
   saveSettings: (settings: AppSettings) => Promise<AppSettings>;
+}
+
+/** Same tail caps as Rust `cap_tail` (512 KB output / 256 KB reasoning). */
+export function capTail(text: string, maxChars: number): string {
+  if (text.length <= maxChars) return text;
+  return text.slice(text.length - maxChars);
 }
 
 function applyTheme(theme: string) {
@@ -65,6 +77,8 @@ export const useAppStore = create<AppStore>((set, get) => ({
   mcpUrl: "http://127.0.0.1:47821/mcp",
   teams: [],
   agents: {},
+  agentSeq: {},
+  agentActivity: {},
   selectedAgentId: null,
   pending: { approvals: [], user_inputs: [] },
   audit: [],
@@ -85,7 +99,11 @@ export const useAppStore = create<AppStore>((set, get) => ({
         api.listModels(false).catch(() => [] as ModelEntry[]),
       ]);
       const agents: Record<string, AgentSnapshot> = {};
-      for (const agent of state.agents) agents[agent.agent_id] = agent;
+      const agentSeq: Record<string, number> = {};
+      for (const agent of state.agents) {
+        agents[agent.agent_id] = agent;
+        agentSeq[agent.agent_id] = agent.seq ?? 0;
+      }
       const selected = get().selectedAgentId ?? state.agents[0]?.agent_id ?? null;
       applyTheme(state.settings.theme);
       if (state.settings.language === "de" || state.settings.language === "en") {
@@ -102,6 +120,7 @@ export const useAppStore = create<AppStore>((set, get) => ({
         mcpUrl: state.mcp_url,
         teams: state.teams,
         agents,
+        agentSeq,
         selectedAgentId: selected,
         pending,
         audit,
@@ -143,11 +162,67 @@ export const useAppStore = create<AppStore>((set, get) => ({
     }
   },
 
+  reloadAgent: async (agentId: string) => {
+    try {
+      const agent = await api.getAgent(agentId);
+      if (agent) {
+        set((s) => ({
+          agents: { ...s.agents, [agent.agent_id]: agent },
+          agentSeq: { ...s.agentSeq, [agent.agent_id]: agent.seq ?? 0 },
+        }));
+      }
+    } catch {
+      // Transient IPC errors surface via the next snapshot/resync.
+    }
+  },
+
+  applyAgentDelta: (delta) => {
+    const state = get();
+    const agent = state.agents[delta.agent_id];
+    if (!agent) {
+      void state.reloadAgent(delta.agent_id);
+      return;
+    }
+    const last = state.agentSeq[delta.agent_id] ?? agent.seq ?? 0;
+    if (last > 0 && delta.seq <= last) return; // stale/duplicate
+    if (delta.seq_from > last + 1) {
+      // Gap in the sequence: reload the authoritative snapshot.
+      void state.reloadAgent(delta.agent_id);
+    }
+    const updated: AgentSnapshot = {
+      ...agent,
+      output: delta.output_append
+        ? capTail(agent.output + delta.output_append, 512 * 1024)
+        : agent.output,
+      reasoning: delta.reasoning_append
+        ? capTail(agent.reasoning + delta.reasoning_append, 256 * 1024)
+        : agent.reasoning,
+      status: delta.status ?? agent.status,
+      seq: delta.seq,
+    };
+    const nowTs = Date.now();
+    const stamps = [...(state.agentActivity[delta.agent_id] ?? []), nowTs].filter(
+      (ts) => nowTs - ts <= 5000,
+    );
+    set({
+      agents: { ...state.agents, [delta.agent_id]: updated },
+      agentSeq: { ...state.agentSeq, [delta.agent_id]: delta.seq },
+      agentActivity: { ...state.agentActivity, [delta.agent_id]: stamps },
+    });
+  },
+
   applyCoreEvent: (event) => {
     const state = get();
+    if (event.delta) {
+      state.applyAgentDelta(event.delta);
+      return;
+    }
     if (event.agent) {
       const agents = { ...state.agents, [event.agent.agent_id]: event.agent };
-      set({ agents });
+      set({
+        agents,
+        agentSeq: { ...state.agentSeq, [event.agent.agent_id]: event.agent.seq ?? 0 },
+      });
     }
     if (event.kind === "approval-updated") {
       void state.refreshPending();

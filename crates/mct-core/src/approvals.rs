@@ -42,6 +42,7 @@ impl ApprovalQueue {
             user_input: None,
             audit: None,
             message: None,
+            delta: None,
             at: now_rfc3339(),
         });
     }
@@ -56,6 +57,7 @@ impl ApprovalQueue {
             user_input: Some(item.clone()),
             audit: None,
             message: None,
+            delta: None,
             at: now_rfc3339(),
         });
     }

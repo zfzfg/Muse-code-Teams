@@ -176,6 +176,9 @@ pub struct AgentSnapshot {
     pub error: Option<String>,
     #[serde(default)]
     pub result_summary: Option<String>,
+    /// Monotonic per-agent delta sequence (last applied delta).
+    #[serde(default)]
+    pub seq: u64,
     pub created_at: String,
     pub updated_at: String,
     #[serde(default)]
@@ -330,6 +333,28 @@ pub struct AuditEntry {
     pub message: Option<String>,
 }
 
+/// Incremental output chunk for one agent. Deltas replace the old
+/// full-snapshot-per-token events: the frontend appends
+/// `output_append` / `reasoning_append` (with the same tail caps as
+/// the snapshot) instead of receiving up to ~768 KB per token.
+/// `seq_from..=seq` is the covered sequence range — the event bridge
+/// coalesces bursts into one delta, so the frontend detects real
+/// gaps via `seq_from` (expected = last applied + 1).
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct AgentDelta {
+    pub agent_id: String,
+    #[serde(default)]
+    pub item_id: Option<String>,
+    #[serde(default)]
+    pub output_append: Option<String>,
+    #[serde(default)]
+    pub reasoning_append: Option<String>,
+    #[serde(default)]
+    pub status: Option<AgentStatus>,
+    pub seq_from: u64,
+    pub seq: u64,
+}
+
 /// Event pushed to the Tauri frontend (and reused in-process).
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct CoreEvent {
@@ -347,6 +372,8 @@ pub struct CoreEvent {
     pub user_input: Option<UserInputItem>,
     #[serde(default)]
     pub audit: Option<AuditEntry>,
+    #[serde(default)]
+    pub delta: Option<AgentDelta>,
     #[serde(default)]
     pub message: Option<String>,
     pub at: String,
@@ -366,6 +393,22 @@ impl CoreEvent {
             approval: None,
             user_input: None,
             audit: None,
+            delta: None,
+            message: None,
+            at: now_rfc3339(),
+        }
+    }
+
+    pub fn agent_delta(delta: AgentDelta) -> Self {
+        Self {
+            kind: "agent-delta".to_string(),
+            agent_id: Some(delta.agent_id.clone()),
+            team_id: None,
+            agent: None,
+            approval: None,
+            user_input: None,
+            audit: None,
+            delta: Some(delta),
             message: None,
             at: now_rfc3339(),
         }

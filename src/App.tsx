@@ -1,8 +1,15 @@
 import { useEffect } from "react";
 import { useTranslation } from "react-i18next";
 import { useAppStore } from "./stores/useAppStore";
-import { CORE_EVENT_NAME, isTauri, listenEvent, MCP_STATUS_EVENT_NAME } from "./lib/tauri";
-import type { CoreEvent } from "./types/api";
+import {
+  AGENT_DELTA_EVENT_NAME,
+  CORE_EVENT_NAME,
+  isTauri,
+  listenEvent,
+  MCP_STATUS_EVENT_NAME,
+  startDemoDeltaGenerator,
+} from "./lib/tauri";
+import type { AgentDelta, CoreEvent } from "./types/api";
 import HeaderBar from "./components/HeaderBar";
 import ApprovalDrawer from "./components/ApprovalDrawer";
 import McpConnectDialog from "./components/McpConnectDialog";
@@ -16,12 +23,16 @@ export default function App() {
   const loaded = useAppStore((s) => s.loaded);
   const loadAll = useAppStore((s) => s.loadAll);
   const applyCoreEvent = useAppStore((s) => s.applyCoreEvent);
+  const applyAgentDelta = useAppStore((s) => s.applyAgentDelta);
   const applyMcpStatus = useAppStore((s) => s.applyMcpStatus);
   const demoMode = useAppStore((s) => s.demoMode);
 
   useEffect(() => {
     void loadAll();
-    if (!isTauri) return;
+    if (!isTauri) {
+      // Browser preview: simulate a 200 deltas/s agent stream.
+      return startDemoDeltaGenerator((delta) => applyAgentDelta(delta));
+    }
     let disposed = false;
     const unlisteners: Array<() => void> = [];
     void (async () => {
@@ -30,6 +41,12 @@ export default function App() {
       });
       if (disposed) unlistenCore();
       else unlisteners.push(unlistenCore);
+
+      const unlistenDelta = await listenEvent<AgentDelta>(AGENT_DELTA_EVENT_NAME, (delta) => {
+        applyAgentDelta(delta);
+      });
+      if (disposed) unlistenDelta();
+      else unlisteners.push(unlistenDelta);
 
       const unlistenStatus = await listenEvent<{ enabled: boolean; port: number; url?: string }>(
         MCP_STATUS_EVENT_NAME,
@@ -45,7 +62,7 @@ export default function App() {
       disposed = true;
       unlisteners.forEach((fn) => fn());
     };
-  }, [applyCoreEvent, applyMcpStatus, loadAll]);
+  }, [applyAgentDelta, applyCoreEvent, applyMcpStatus, loadAll]);
 
   return (
     <div className="flex h-full flex-col">

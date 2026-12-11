@@ -8,7 +8,8 @@ mod tray;
 use anyhow::{Context, Result};
 use mct_core::manager::{SpawnAgentRequest, TeamManager};
 use mct_core::models::{
-    now_rfc3339, AgentSnapshot, ApprovalItem, AuditEntry, PermissionMode, Team, UserInputItem,
+    now_rfc3339, AgentDelta, AgentSnapshot, ApprovalItem, AuditEntry, PermissionMode, Team,
+    UserInputItem,
 };
 use mct_core::orchestrator::{DelegationRegistry, OrchestratorService};
 use mct_core::settings::{AppSettings, SharedSettings};
@@ -22,6 +23,8 @@ use tauri::{Emitter, Manager, State};
 use tauri_plugin_autostart::ManagerExt;
 
 pub const CORE_EVENT: &str = "mct://core-event";
+pub const AGENT_DELTA_EVENT: &str = "mct://agent-delta";
+pub const RESYNC_EVENT: &str = "mct://resync";
 pub const MCP_STATUS_EVENT: &str = "mct://mcp-status";
 
 #[derive(Clone)]
@@ -672,17 +675,94 @@ pub fn run() {
         .setup(move |app| {
             let handle = app.handle().clone();
 
-            // Event bridge: core broadcast -> webview events.
+            // Event bridge: core broadcast -> webview events, with
+            // coalescing. Token deltas are buffered per agent for
+            // 50 ms and emitted as one `mct://agent-delta`; full
+            // snapshots are throttled to 100 ms per agent (last wins).
             let mut rx = bridge_state.manager.subscribe();
             let bridge_handle = handle.clone();
             tauri::async_runtime::spawn(async move {
+                use std::collections::HashMap;
+                use std::time::Instant as StdInstant;
+                let mut delta_buf: HashMap<String, AgentDelta> = HashMap::new();
+                let mut snap_buf: HashMap<String, mct_core::CoreEvent> = HashMap::new();
+                let mut last_snap_emit: HashMap<String, StdInstant> = HashMap::new();
+                let mut tick = tokio::time::interval(std::time::Duration::from_millis(50));
+                tick.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Skip);
                 loop {
-                    match rx.recv().await {
-                        Ok(event) => {
-                            let _ = bridge_handle.emit(CORE_EVENT, event);
+                    tokio::select! {
+                        recv = rx.recv() => {
+                            match recv {
+                                Ok(event) => {
+                                    if event.kind == "agent-delta" {
+                                        if let Some(delta) = event.delta.clone() {
+                                            let entry = delta_buf.entry(delta.agent_id.clone())
+                                                .or_insert_with(|| delta.clone());
+                                            if entry.agent_id == delta.agent_id && entry.seq != delta.seq {
+                                                if let Some(text) = &delta.output_append {
+                                                    entry.output_append.get_or_insert_with(String::new).push_str(text);
+                                                }
+                                                if let Some(text) = &delta.reasoning_append {
+                                                    entry.reasoning_append.get_or_insert_with(String::new).push_str(text);
+                                                }
+                                                if delta.status.is_some() {
+                                                    entry.status = delta.status;
+                                                }
+                                                entry.seq = delta.seq;
+                                                if entry.item_id.is_none() {
+                                                    entry.item_id = delta.item_id.clone();
+                                                }
+                                            }
+                                        }
+                                    } else if event.kind == "agent-updated" {
+                                        if let Some(agent) = &event.agent {
+                                            let id = agent.agent_id.clone();
+                                            let due = last_snap_emit.get(&id)
+                                                .map(|t| t.elapsed() >= std::time::Duration::from_millis(100))
+                                                .unwrap_or(true);
+                                            if due {
+                                                last_snap_emit.insert(id, StdInstant::now());
+                                                let _ = bridge_handle.emit(CORE_EVENT, event);
+                                            } else {
+                                                snap_buf.insert(id, event);
+                                            }
+                                        } else {
+                                            let _ = bridge_handle.emit(CORE_EVENT, event);
+                                        }
+                                    } else {
+                                        let _ = bridge_handle.emit(CORE_EVENT, event);
+                                    }
+                                }
+                                Err(tokio::sync::broadcast::error::RecvError::Lagged(_)) => {
+                                    // AP-14: tell the frontend to resync
+                                    // instead of silently dropping events.
+                                    let _ = bridge_handle.emit(RESYNC_EVENT, serde_json::json!({}));
+                                    continue;
+                                }
+                                Err(_) => break,
+                            }
                         }
-                        Err(tokio::sync::broadcast::error::RecvError::Lagged(_)) => continue,
-                        Err(_) => break,
+                        _ = tick.tick() => {
+                            if !delta_buf.is_empty() {
+                                for (_, delta) in delta_buf.drain() {
+                                    let _ = bridge_handle.emit(AGENT_DELTA_EVENT, delta);
+                                }
+                            }
+                            if !snap_buf.is_empty() {
+                                let ready: Vec<String> = snap_buf.iter()
+                                    .filter(|(id, _)| last_snap_emit.get(*id)
+                                        .map(|t| t.elapsed() >= std::time::Duration::from_millis(100))
+                                        .unwrap_or(true))
+                                    .map(|(id, _)| id.clone())
+                                    .collect();
+                                for id in ready {
+                                    if let Some(event) = snap_buf.remove(&id) {
+                                        last_snap_emit.insert(id, StdInstant::now());
+                                        let _ = bridge_handle.emit(CORE_EVENT, event);
+                                    }
+                                }
+                            }
+                        }
                     }
                 }
             });

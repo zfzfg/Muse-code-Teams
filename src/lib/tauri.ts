@@ -3,6 +3,7 @@
 // explorable; the desktop app always uses the real commands.
 
 import type {
+  AgentDelta,
   AppSettings,
   AppStateDto,
   AuditEntry,
@@ -93,6 +94,7 @@ const demoAgents: AppStateDto["agents"] = [
     context_window: 1007997,
     error: null,
     result_summary: null,
+    seq: 0,
     created_at: now(),
     updated_at: now(),
     finished_at: null,
@@ -120,6 +122,7 @@ const demoAgents: AppStateDto["agents"] = [
     context_window: 1007997,
     error: null,
     result_summary: null,
+    seq: 0,
     created_at: now(),
     updated_at: now(),
     finished_at: null,
@@ -238,6 +241,7 @@ export async function spawnAgentUi(request: SpawnUiRequest): Promise<AppStateDto
       created_at: now(),
       updated_at: now(),
       finished_at: null,
+      seq: 0,
     };
     demoAgents.push(agent);
     return agent;
@@ -344,6 +348,50 @@ export async function delegateOrchestrationUi(request: DelegateUiRequest) {
   return invoke("delegate_orchestration_ui", { request });
 }
 
-export type { CoreEvent };
+export async function getAgent(agentId: string): Promise<AppStateDto["agents"][number] | null> {
+  if (!isTauri) {
+    const agent = demoAgents.find((a) => a.agent_id === agentId);
+    return agent ? { ...agent } : null;
+  }
+  return invoke<AppStateDto["agents"][number] | null>("get_agent", { agentId });
+}
+
+export async function listTeams(): Promise<Team[]> {
+  if (!isTauri) return [...demoTeams];
+  return invoke<Team[]>("list_teams");
+}
+
+// Demo delta generator: produces 200 deltas/s for running demo
+// agents so the browser preview can surface event floods. The
+// store coalesces/append logic is the same path as production.
+const demoSeqByAgent = new Map<string, number>();
+const DEMO_PIECES = ["Ich ", "prüfe ", "die ", "Dateien ", "und ", "berichte ", "gleich. ", "\n"];
+
+export function startDemoDeltaGenerator(onDelta: (delta: AgentDelta) => void): () => void {
+  if (isTauri) return () => {};
+  let piece = 0;
+  const timer = window.setInterval(() => {
+    const agent = demoAgents.find((a) => a.status === "running" || a.status === "starting");
+    if (!agent) return;
+    const seq = (demoSeqByAgent.get(agent.agent_id) ?? agent.seq ?? 0) + 1;
+    demoSeqByAgent.set(agent.agent_id, seq);
+    agent.seq = seq;
+    const text = DEMO_PIECES[piece++ % DEMO_PIECES.length];
+    onDelta({
+      agent_id: agent.agent_id,
+      item_id: "demo-item-1",
+      output_append: text,
+      reasoning_append: null,
+      status: "running",
+      seq_from: seq,
+      seq,
+    });
+  }, 5); // 200 deltas/s
+  return () => window.clearInterval(timer);
+}
+
+export type { AgentDelta, CoreEvent };
 export const CORE_EVENT_NAME = "mct://core-event";
+export const AGENT_DELTA_EVENT_NAME = "mct://agent-delta";
+export const RESYNC_EVENT_NAME = "mct://resync";
 export const MCP_STATUS_EVENT_NAME = "mct://mcp-status";

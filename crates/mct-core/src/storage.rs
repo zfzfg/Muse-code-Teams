@@ -85,6 +85,7 @@ impl AuditStore {
             user_input: None,
             audit: Some(entry),
             message: None,
+            delta: None,
             at: now_rfc3339(),
         });
     }
