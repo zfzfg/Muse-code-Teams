@@ -151,6 +151,7 @@
     "bearerToken": "Bearer-Token (optional)",
     "bearerTokenHint": "Wenn gesetzt, muss Claude Code den Token als Authorization-Header senden. Leer = keine Authentifizierung.",
     "bearerTokenPlaceholder": "Kein Token",
+    "tokenDisabledWarning": "Warnung: Ohne Token kann jede lokale Anwendung über den MCP-Endpunkt Agenten starten. Aktiviere einen Token, wenn möglich.",
     "defaultPermission": "Standard-Berechtigungsmodus",
     "maxAgents": "Max. gleichzeitige Agenten",
     "language": "Sprache",

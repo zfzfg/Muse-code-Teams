@@ -16,8 +16,9 @@ use crate::protocol::{PAUSED_ERROR_CODE, PAUSED_MESSAGE};
 use crate::tools::{dispatch_tool, ToolContext, ToolProtocolError};
 use anyhow::{Context, Result};
 use axum::body::{Body, Bytes};
-use axum::extract::{Path, State};
+use axum::extract::{Path, Request, State};
 use axum::http::{HeaderMap, HeaderValue, StatusCode};
+use axum::middleware::{self, Next};
 use axum::response::{IntoResponse, Response};
 use axum::routing::{get, post};
 use axum::{Json, Router};
@@ -27,10 +28,9 @@ use mct_core::orchestrator::{DelegationRegistry, OrchestratorService};
 use mct_core::settings::SharedSettings;
 use serde_json::{json, Value};
 use std::net::SocketAddr;
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU16, Ordering};
 use std::sync::Arc;
 use tokio::net::TcpListener;
-use tower_http::cors::CorsLayer;
 
 #[derive(Clone)]
 pub struct McpState {
@@ -38,6 +38,8 @@ pub struct McpState {
     pub registry: Arc<DelegationRegistry>,
     pub settings: SharedSettings,
     enabled: Arc<AtomicBool>,
+    /// Actual bound port (updated after bind; requested port may be 0).
+    port: Arc<AtomicU16>,
 }
 
 impl McpState {
@@ -47,7 +49,10 @@ impl McpState {
         registry: Arc<DelegationRegistry>,
         settings: SharedSettings,
     ) -> Self {
-        let enabled = settings.read().unwrap().mcp_enabled;
+        let (enabled, configured_port) = {
+            let guard = settings.read().unwrap();
+            (guard.mcp_enabled, guard.mcp_port)
+        };
         Self {
             context: Arc::new(ToolContext {
                 manager,
@@ -56,6 +61,7 @@ impl McpState {
             registry,
             settings,
             enabled: Arc::new(AtomicBool::new(enabled)),
+            port: Arc::new(AtomicU16::new(configured_port)),
         }
     }
 
@@ -65,6 +71,14 @@ impl McpState {
 
     pub fn set_enabled(&self, value: bool) {
         self.enabled.store(value, Ordering::SeqCst);
+    }
+
+    pub fn set_port(&self, port: u16) {
+        self.port.store(port, Ordering::SeqCst);
+    }
+
+    pub fn port(&self) -> u16 {
+        self.port.load(Ordering::SeqCst)
     }
 
     fn bearer_token(&self) -> Option<String> {
@@ -125,6 +139,7 @@ impl McpRuntime {
             .await
             .with_context(|| format!("failed to bind MCP server on 127.0.0.1:{port}"))?;
         let addr = listener.local_addr()?;
+        state.set_port(addr.port());
         let (shutdown_tx, mut shutdown_rx) = tokio::sync::watch::channel(false);
         let task = tokio::spawn(async move {
             let server = axum::serve(listener, app).with_graceful_shutdown(async move {
@@ -167,16 +182,86 @@ impl McpRuntime {
 }
 
 pub fn build_router(state: McpState) -> Router {
+    // Deliberately no CORS layer: MCP clients are not browsers, and a
+    // permissive CORS policy would let any website call this API.
     Router::new()
         .route("/mcp", post(handle_external).get(handle_sse_stream))
         .route("/mcp/orchestrator/{token}", post(handle_orchestrator))
         .route("/health", get(handle_health))
-        .layer(CorsLayer::permissive())
+        .layer(middleware::from_fn_with_state(
+            state.clone(),
+            guard_local_request,
+        ))
         .with_state(state)
 }
 
-async fn handle_health(State(state): State<McpState>) -> Response {
+/// Origins a browser may legitimately send to this local server:
+/// the Tauri webview itself and local preview origins on our port.
+fn is_allowed_origin(origin: &str, port: u16) -> bool {
+    matches!(
+        origin,
+        "tauri://localhost" | "http://tauri.localhost"
+    ) || origin == format!("http://127.0.0.1:{port}")
+        || origin == format!("http://localhost:{port}")
+}
+
+fn is_allowed_host(host: &str, port: u16) -> bool {
+    host == format!("127.0.0.1:{port}") || host == format!("localhost:{port}")
+}
+
+fn rpc_forbidden(message: &str) -> Response {
+    (
+        StatusCode::FORBIDDEN,
+        Json(error_response(&Value::Null, -32001, message)),
+    )
+        .into_response()
+}
+
+/// DNS-rebinding / browser guard applied before every route except
+/// `/health` (which strips its counters when an `Origin` is present;
+/// see `handle_health`). Non-browser MCP clients send no `Origin`
+/// and a `127.0.0.1:<port>` `Host`, so they pass through.
+async fn guard_local_request(
+    State(state): State<McpState>,
+    req: Request,
+    next: Next,
+) -> Response {
+    if req.uri().path() == "/health" {
+        return next.run(req).await;
+    }
+    let port = state.port();
+    let headers = req.headers();
+    if let Some(origin) = headers.get("origin").and_then(|v| v.to_str().ok()) {
+        if !is_allowed_origin(origin, port) {
+            return rpc_forbidden("origin not allowed");
+        }
+    }
+    if let Some(host) = headers.get("host").and_then(|v| v.to_str().ok()) {
+        if !is_allowed_host(host, port) {
+            return rpc_forbidden("host not allowed");
+        }
+    }
+    next.run(req).await
+}
+
+async fn handle_health(State(state): State<McpState>, headers: HeaderMap) -> Response {
     let settings = state.settings.read().unwrap();
+    // Any browser Origin (or a foreign Host) gets a reduced payload
+    // without agent/approval counters.
+    let port = state.port();
+    let browser_like = headers.contains_key("origin")
+        || headers
+            .get("host")
+            .and_then(|v| v.to_str().ok())
+            .is_some_and(|h| !is_allowed_host(h, port));
+    if browser_like {
+        return Json(json!({
+            "status": "ok",
+            "mcp_enabled": state.is_enabled(),
+            "port": settings.mcp_port,
+        }))
+        .into_response();
+    }
     Json(json!({
         "status": "ok",
         "mcp_enabled": state.is_enabled(),

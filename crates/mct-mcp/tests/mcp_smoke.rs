@@ -61,6 +61,63 @@ async fn http_post(
     HttpResponse { status, body }
 }
 
+/// Raw HTTP request with full control over Host/Origin headers.
+async fn http_raw(
+    addr: SocketAddr,
+    method: &str,
+    path: &str,
+    payload: Option<&Value>,
+    headers: &[(&str, &str)],
+) -> HttpResponse {
+    let text = payload.map(|p| serde_json::to_string(p).unwrap()).unwrap_or_default();
+    let mut request = format!("{method} {path} HTTP/1.1\r\n");
+    let mut has_host = false;
+    for (name, value) in headers {
+        if name.eq_ignore_ascii_case("host") {
+            has_host = true;
+        }
+        request.push_str(&format!("{name}: {value}\r\n"));
+    }
+    if !has_host {
+        request.push_str(&format!("Host: {addr}\r\n"));
+    }
+    if payload.is_some() {
+        request.push_str(&format!(
+            "Content-Type: application/json\r\nAccept: application/json, text/event-stream\r\nContent-Length: {}\r\n",
+            text.len()
+        ));
+    }
+    request.push_str("Connection: close\r\n\r\n");
+    request.push_str(&text);
+
+    let mut stream = tokio::net::TcpStream::connect(addr).await.expect("connect");
+    stream.write_all(request.as_bytes()).await.expect("write");
+    let mut raw = Vec::new();
+    let mut buf = [0u8; 8192];
+    loop {
+        match tokio::time::timeout(std::time::Duration::from_secs(10), stream.read(&mut buf)).await
+        {
+            Ok(Ok(0)) | Ok(Err(_)) | Err(_) => break,
+            Ok(Ok(n)) => raw.extend_from_slice(&buf[..n]),
+        }
+    }
+    let text = String::from_utf8_lossy(&raw);
+    let status: u16 = text
+        .split_whitespace()
+        .nth(1)
+        .and_then(|s| s.parse().ok())
+        .unwrap_or(0);
+    let body_text = text
+        .split("\r\n\r\n")
+        .nth(1)
+        .unwrap_or("")
+        .trim()
+        .to_string();
+    let body =
+        serde_json::from_str::<Value>(&body_text).unwrap_or_else(|_| json!({"_raw": body_text}));
+    HttpResponse { status, body }
+}
+
 fn rpc(id: u64, method: &str, params: Value) -> Value {
     json!({"jsonrpc": "2.0", "id": id, "method": method, "params": params})
 }
@@ -184,6 +241,67 @@ async fn mcp_external_scope_gate_auth_and_tools() {
     )
     .await;
     assert_eq!(allowed.status, 200, "with token: {}", allowed.body);
+
+    // Browser guard: a foreign Origin is rejected even with a valid
+    // token (DNS-rebinding / drive-by website protection).
+    let evil_origin = http_raw(
+        addr,
+        "POST",
+        "/mcp",
+        Some(&rpc(8, "tools/list", json!({}))),
+        &[
+            ("Origin", "https://evil.example"),
+            ("Authorization", "Bearer smoke-secret"),
+        ],
+    )
+    .await;
+    assert_eq!(evil_origin.status, 403, "evil origin: {}", evil_origin.body);
+    assert_eq!(evil_origin.body["error"]["code"], json!(-32001));
+
+    // A foreign Host header is rejected as well.
+    let evil_host = http_raw(
+        addr,
+        "POST",
+        "/mcp",
+        Some(&rpc(9, "tools/list", json!({}))),
+        &[
+            ("Host", "evil.example:47821"),
+            ("Authorization", "Bearer smoke-secret"),
+        ],
+    )
+    .await;
+    assert_eq!(evil_host.status, 403, "evil host: {}", evil_host.body);
+    assert_eq!(evil_host.body["error"]["code"], json!(-32001));
+
+    // No Origin + valid token -> 200 (covered by `allowed` above, but
+    // assert explicitly through the raw helper).
+    let no_origin = http_raw(
+        addr,
+        "POST",
+        "/mcp",
+        Some(&rpc(10, "tools/list", json!({}))),
+        &[("Authorization", "Bearer smoke-secret")],
+    )
+    .await;
+    assert_eq!(no_origin.status, 200, "no origin: {}", no_origin.body);
+
+    // /health with a browser Origin answers without counters.
+    let health_browser = http_raw(
+        addr,
+        "GET",
+        "/health",
+        None,
+        &[("Origin", "https://evil.example")],
+    )
+    .await;
+    assert_eq!(health_browser.status, 200, "health: {}", health_browser.body);
+    assert!(health_browser.body.get("active_agents").is_none());
+    assert!(health_browser.body.get("pending_approvals").is_none());
+    // /health without Origin keeps the full payload.
+    let health_local = http_raw(addr, "GET", "/health", None, &[]).await;
+    assert_eq!(health_local.status, 200, "health: {}", health_local.body);
+    assert!(health_local.body.get("active_agents").is_some());
+
     {
         let mut guard = shared.write().unwrap();
         guard.bearer_token = None;

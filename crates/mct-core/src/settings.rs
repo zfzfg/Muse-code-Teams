@@ -19,6 +19,10 @@ pub struct AppSettings {
     pub mcp_port: u16,
     #[serde(default)]
     pub bearer_token: Option<String>,
+    /// Explicit opt-out: when true, no token is generated or required.
+    /// Distinguishes "user disabled the token" from "never set".
+    #[serde(default)]
+    pub token_disabled: bool,
     #[serde(default)]
     pub default_permission_mode: PermissionMode,
     #[serde(default = "default_max_agents")]
@@ -56,6 +60,7 @@ impl Default for AppSettings {
             mcp_enabled: true,
             mcp_port: DEFAULT_MCP_PORT,
             bearer_token: None,
+            token_disabled: false,
             default_permission_mode: PermissionMode::Supervised,
             max_concurrent_agents: default_max_agents(),
             language: default_language(),
@@ -92,11 +97,28 @@ impl AppSettings {
     }
 
     /// Normalised bearer token (trimmed, empty means unset).
+    /// A token explicitly disabled by the user never counts.
     pub fn bearer_token_value(&self) -> Option<&str> {
+        if self.token_disabled {
+            return None;
+        }
         self.bearer_token
             .as_deref()
             .map(str::trim)
             .filter(|s| !s.is_empty())
+    }
+
+    /// Generate and store a fresh bearer token unless the user has
+    /// explicitly disabled token authentication. Returns the token
+    /// when one is active after the call.
+    pub fn ensure_bearer_token(&mut self) -> Option<String> {
+        if self.token_disabled {
+            return None;
+        }
+        if self.bearer_token_value().is_none() {
+            self.bearer_token = Some(generate_bearer_token());
+        }
+        self.bearer_token_value().map(str::to_string)
     }
 }
 
@@ -137,8 +159,43 @@ pub fn save_to(path: &std::path::Path, settings: &AppSettings) -> Result<()> {
     Ok(())
 }
 
+/// Random 32-byte bearer token, base64url without padding (43 chars).
+/// Two v7 UUIDs contribute 32 bytes of entropy from the OS-backed
+/// `uuid` generator; this avoids a dedicated RNG dependency.
+pub fn generate_bearer_token() -> String {
+    let mut bytes = [0u8; 32];
+    bytes[..16].copy_from_slice(uuid::Uuid::now_v7().as_bytes());
+    bytes[16..].copy_from_slice(uuid::Uuid::now_v7().as_bytes());
+    base64url_no_pad(&bytes)
+}
+
+fn base64url_no_pad(bytes: &[u8]) -> String {
+    const ALPHABET: &[u8; 64] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_";
+    let mut out = String::with_capacity(bytes.len() * 4 / 3 + 2);
+    for chunk in bytes.chunks(3) {
+        let b = [chunk[0], *chunk.get(1).unwrap_or(&0), *chunk.get(2).unwrap_or(&0)];
+        out.push(ALPHABET[(b[0] >> 2) as usize] as char);
+        out.push(ALPHABET[(((b[0] & 0x3) << 4) | (b[1] >> 4)) as usize] as char);
+        if chunk.len() > 1 {
+            out.push(ALPHABET[(((b[1] & 0xf) << 2) | (b[2] >> 6)) as usize] as char);
+        }
+        if chunk.len() > 2 {
+            out.push(ALPHABET[(b[2] & 0x3f) as usize] as char);
+        }
+    }
+    out
+}
+
 pub fn load() -> AppSettings {
-    load_from(&settings_path())
+    let path = settings_path();
+    let mut settings = load_from(&path);
+    // Token on by default: first start (or a legacy file without a
+    // token) gets a random token persisted immediately, unless the
+    // user explicitly disabled token authentication.
+    if settings.ensure_bearer_token().is_some() {
+        let _ = save_to(&path, &settings);
+    }
+    settings
 }
 
 pub fn save(settings: &AppSettings) -> Result<()> {
@@ -187,5 +244,25 @@ mod tests {
         };
         assert!(bad.validate().is_err());
         let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn bearer_token_generated_by_default_and_respects_opt_out() {
+        let mut s = AppSettings::default();
+        let token = s.ensure_bearer_token().expect("token generated");
+        assert_eq!(token.len(), 43);
+        assert!(token
+            .chars()
+            .all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '_'));
+        // Idempotent: existing token is kept.
+        assert_eq!(s.ensure_bearer_token().as_deref(), Some(token.as_str()));
+
+        let mut disabled = AppSettings {
+            token_disabled: true,
+            bearer_token: Some("leftover".to_string()),
+            ..Default::default()
+        };
+        assert!(disabled.ensure_bearer_token().is_none());
+        assert_eq!(disabled.bearer_token_value(), None);
     }
 }
