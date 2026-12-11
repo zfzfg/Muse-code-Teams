@@ -75,6 +75,8 @@ interface AppStore {
   spawnSheet: "agent" | "delegate" | null;
   helpOpen: boolean;
   sidebarCollapsed: boolean;
+  settingsDirty: boolean;
+  pendingPage: Page | null;
 
   loadAll: () => Promise<void>;
   refreshPending: () => Promise<void>;
@@ -94,6 +96,8 @@ interface AppStore {
   setHelpOpen: (open: boolean) => void;
   setSidebarCollapsed: (collapsed: boolean) => void;
   toggleSidebar: () => void;
+  setSettingsDirty: (dirty: boolean) => void;
+  forcePage: (page: Page) => void;
   toggleMcp: () => Promise<void>;
   setTheme: (theme: "dark" | "light" | "system") => Promise<void>;
   setUiLanguage: (lang: AppLanguage) => Promise<void>;
@@ -164,6 +168,8 @@ export const useAppStore = create<AppStore>((set, get) => ({
   spawnSheet: null,
   helpOpen: false,
   sidebarCollapsed: false,
+  settingsDirty: false,
+  pendingPage: null,
 
   loadAll: async () => {
     set({ loading: true, error: null });
@@ -365,7 +371,16 @@ export const useAppStore = create<AppStore>((set, get) => ({
   toggleSidebar: () => set((s) => ({ sidebarCollapsed: !s.sidebarCollapsed })),
 
   selectAgent: (id) => set({ selectedAgentId: id }),
-  setPage: (page) => set({ page }),
+  setPage: (page) => {
+    const state = get();
+    if (state.page === "settings" && page !== "settings" && state.settingsDirty) {
+      set({ pendingPage: page });
+      return;
+    }
+    set({ page });
+  },
+  forcePage: (page) => set({ page, pendingPage: null, settingsDirty: false }),
+  setSettingsDirty: (dirty) => set({ settingsDirty: dirty }),
   setConnectOpen: (open) => set({ connectOpen: open }),
   setApprovalsOpen: (open) => set({ approvalsOpen: open }),
 

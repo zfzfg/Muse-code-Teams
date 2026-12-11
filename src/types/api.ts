@@ -16,6 +16,7 @@ export interface AppSettings {
   mcp_enabled: boolean;
   mcp_port: number;
   bearer_token: string | null;
+  token_disabled: boolean;
   default_permission_mode: PermissionMode;
   max_concurrent_agents: number;
   language: string;

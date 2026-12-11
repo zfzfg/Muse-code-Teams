@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useAppStore } from "../stores/useAppStore";
 import { getMcpConnectInfo } from "../lib/tauri";
@@ -37,12 +37,17 @@ export default function McpConnectDialog() {
     void loadInfo();
   }, [open, loadInfo]);
 
+  const copiedTimerRef = useRef<number | undefined>(undefined);
+  useEffect(() => () => window.clearTimeout(copiedTimerRef.current), []);
+
   const copyCommand = async () => {
     if (!info) return;
     try {
       await navigator.clipboard.writeText(info.claude_command);
       setCopied(true);
       setCopyError(null);
+      window.clearTimeout(copiedTimerRef.current);
+      copiedTimerRef.current = window.setTimeout(() => setCopied(false), 2000);
     } catch {
       setCopyError(t("dialog.copyFailed"));
     }
@@ -51,6 +56,10 @@ export default function McpConnectDialog() {
   return (
     <Dialog open={open} onClose={() => setOpen(false)} title={t("dialog.title")}>
       <p className="text-sm text-zinc-600 dark:text-zinc-300">{t("dialog.description")}</p>
+      <ol className="mt-2 list-none space-y-1 text-sm text-zinc-600 dark:text-zinc-300">
+        <li>{t("dialog.step1")}</li>
+        <li>{t("dialog.step2")}</li>
+      </ol>
 
         {info ? (
           <>

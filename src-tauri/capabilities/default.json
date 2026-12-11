@@ -3,5 +3,5 @@
   "identifier": "default",
   "description": "Default capability for the main MCT window: core Tauri APIs only; all MCT operations go through typed Rust commands.",
   "windows": ["main"],
-  "permissions": ["core:default", "notification:default"]
+  "permissions": ["core:default", "notification:default", "dialog:default"]
 }

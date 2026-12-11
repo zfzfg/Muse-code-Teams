@@ -49,6 +49,7 @@ const demoSettings: AppSettings = {
   mcp_enabled: true,
   mcp_port: 47821,
   bearer_token: null,
+  token_disabled: false,
   default_permission_mode: "supervised",
   max_concurrent_agents: 8,
   language: "de",
@@ -353,6 +354,14 @@ export async function delegateOrchestrationUi(request: DelegateUiRequest) {
     return { team_id: demoId(), orchestrator_agent_id: demoId(), orchestrator: demoAgents[0] };
   }
   return invoke("delegate_orchestration_ui", { request });
+}
+
+export async function pickWorkspaceFolder(): Promise<string | null> {
+  if (!isTauri) return "C:\\Users\\demo\\project";
+  const { open } = await import("@tauri-apps/plugin-dialog");
+  const selected = await open({ directory: true, multiple: false });
+  if (Array.isArray(selected)) return selected[0] ?? null;
+  return selected ?? null;
 }
 
 export async function openWorkspace(path: string): Promise<void> {

@@ -19,8 +19,10 @@
     "mcpOn": "MCP ON",
     "mcpOff": "MCP OFF",
     "mcpToggleHint": "Toggles the MCP endpoint instantly, without restarting Claude Code.",
-    "agentsActive": "{{count}} agent(s) active",
-    "approvalsOpen": "{{count}} open",
+    "agentsActive_one": "{{count}} agent active",
+    "agentsActive_other": "{{count}} agents active",
+    "approvalsOpen_one": "{{count}} open",
+    "approvalsOpen_other": "{{count}} open",
     "connectClaude": "Connect Claude Code",
     "language": "Language",
     "themeDark": "Dark",
@@ -122,6 +124,14 @@
     "startDelegation": "Start orchestration",
     "refreshModels": "Refresh models",
     "starting": "Starting …",
+    "browse": "Browse…",
+    "recentWorkspaces": "Recently used",
+    "errors": {
+      "promptRequired": "Describe what the agent should do.",
+      "goalRequired": "Describe the overall goal.",
+      "workspaceRequired": "Choose a workspace or a team with a workspace.",
+      "workspaceNotFound": "This folder does not exist. Choose an existing folder."
+    },
     "advanced": "Advanced"
   },
   "approvals": {
@@ -145,6 +155,8 @@
     "copied": "Copied!",
     "copyFailed": "Copy failed – select the command manually.",
     "endpoint": "MCP endpoint",
+    "step1": "1. Run the command in a terminal.",
+    "step2": "2. Restart Claude Code.",
     "tokenHint": "A bearer token is enabled in settings and included in the command.",
     "removeTitle": "Remove the connection again",
     "close": "Close"
@@ -153,6 +165,11 @@
     "title": "MCP activity log",
     "empty": "No MCP calls logged yet.",
     "refresh": "Refresh",
+    "live": "Live",
+    "searchPlaceholder": "Search by tool or agent…",
+    "allSources": "All sources",
+    "onlyErrors": "Errors only",
+    "filterSource": "Filter by source",
     "time": "Time",
     "source": "Source",
     "tool": "Tool",
@@ -175,7 +192,7 @@
     "testOk": "Found: {{path}} ({{version}})",
     "testFailed": "Not found: {{error}}",
     "mcpPort": "MCP port",
-    "mcpPortHint": "Changing the port restarts the MCP endpoint.",
+    "mcpPortHint": "Changing the port restarts the MCP endpoint. Claude Code must be reconnected.",
     "mcpEnabled": "MCP enabled",
     "bearerToken": "Bearer token (optional)",
     "bearerTokenHint": "When set, Claude Code must send the token as Authorization header. Empty = no authentication.",
@@ -191,7 +208,24 @@
     "save": "Save",
     "saving": "Saving …",
     "saved": "Saved.",
-    "saveFailed": "Save failed: {{error}}"
+    "saveFailed": "Save failed: {{error}}",
+    "sectionCli": "Muse CLI",
+    "sectionMcp": "MCP Server",
+    "sectionAgents": "Agents",
+    "sectionAppearance": "Appearance",
+    "sectionSystem": "System",
+    "unsavedChanges": "Unsaved changes",
+    "discard": "Discard",
+    "discardTitle": "Discard changes?",
+    "discardMessage": "Unsaved settings will be lost.",
+    "portReconnectHint": "After changing the port, Claude Code must be reconnected.",
+    "copyToken": "Copy token",
+    "regenerateToken": "Regenerate",
+    "tokenRegenerated": "New token set. Claude Code must be reconnected.",
+    "errors": {
+      "portInvalid": "Port must be a number between 1024 and 65535.",
+      "maxAgentsInvalid": "Max. agents must be a number between 1 and 64."
+    }
   },
   "common": {
     "close": "Close",

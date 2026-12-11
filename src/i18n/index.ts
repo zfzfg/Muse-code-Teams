@@ -22,6 +22,12 @@ void i18n.use(initReactI18next).init({
   interpolation: { escapeValue: false },
 });
 
+if ((import.meta as unknown as { env?: { DEV?: boolean } }).env?.DEV) {
+  i18n.on("missingKey", (lng, _ns, key) => {
+    console.warn(`[i18n] missing key "${key}" for language "${lng}"`);
+  });
+}
+
 export function setLanguage(lang: AppLanguage) {
   void i18n.changeLanguage(lang);
   try {

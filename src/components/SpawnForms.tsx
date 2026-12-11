@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
-import { useAppStore } from "../stores/useAppStore";
-import { delegateOrchestrationUi, spawnAgentUi } from "../lib/tauri";
+import { toast, useAppStore } from "../stores/useAppStore";
+import { delegateOrchestrationUi, pickWorkspaceFolder, spawnAgentUi } from "../lib/tauri";
 import type { PermissionMode } from "../types/api";
 import { RefreshCw, TriangleAlert } from "lucide-react";
 
@@ -66,6 +66,99 @@ const inputCls =
   "w-full rounded-md border border-zinc-300 bg-white px-2.5 py-1.5 text-sm focus:border-accent dark:border-zinc-700 dark:bg-zinc-900";
 const labelCls = "block text-xs font-semibold uppercase tracking-wide text-fg-muted";
 
+const RECENT_WORKSPACES_KEY = "mct-recent-workspaces";
+
+function loadRecentWorkspaces(): string[] {
+  try {
+    const raw = window.localStorage.getItem(RECENT_WORKSPACES_KEY);
+    const parsed = raw ? (JSON.parse(raw) as unknown) : [];
+    return Array.isArray(parsed) ? parsed.filter((s): s is string => typeof s === "string").slice(0, 5) : [];
+  } catch {
+    return [];
+  }
+}
+
+function saveRecentWorkspace(path: string) {
+  try {
+    const next = [path, ...loadRecentWorkspaces().filter((p) => p !== path)].slice(0, 5);
+    window.localStorage.setItem(RECENT_WORKSPACES_KEY, JSON.stringify(next));
+  } catch {
+    // storage unavailable
+  }
+}
+
+function FieldError({ id, message }: { id: string; message: string | null }) {
+  if (!message) return null;
+  return (
+    <p id={id} className="mt-1 text-xs font-medium text-danger-text" role="alert">
+      {message}
+    </p>
+  );
+}
+
+function WorkspaceField({
+  id,
+  value,
+  onChange,
+  error,
+}: {
+  id: string;
+  value: string;
+  onChange: (value: string) => void;
+  error: string | null;
+}) {
+  const { t } = useTranslation();
+  const [recent] = useState<string[]>(() => loadRecentWorkspaces());
+  const listId = `${id}-recent`;
+  const errorId = `${id}-error`;
+  return (
+    <div>
+      <label className={labelCls} htmlFor={id}>
+        {t("spawn.workspace")}
+      </label>
+      <div className="flex gap-1.5">
+        <input
+          id={id}
+          type="text"
+          value={value}
+          list={listId}
+          aria-invalid={error ? true : undefined}
+          aria-describedby={error ? errorId : undefined}
+          onChange={(e) => onChange(e.target.value)}
+          placeholder={t("spawn.workspacePlaceholder")}
+          className={inputCls}
+        />
+        <datalist id={listId} aria-label={t("spawn.recentWorkspaces")}>
+          {recent.map((path) => (
+            <option key={path} value={path} />
+          ))}
+        </datalist>
+        <button
+          type="button"
+          onClick={() => {
+            void pickWorkspaceFolder()
+              .then((picked) => {
+                if (picked) onChange(picked);
+              })
+              .catch((err) =>
+                toast.error(
+                  t("errors.actionFailed", {
+                    action: t("spawn.workspace"),
+                    message: err instanceof Error ? err.message : String(err),
+                  }),
+                ),
+              );
+          }}
+          className="shrink-0 rounded-md border border-zinc-300 px-2.5 text-sm font-medium hover:bg-zinc-100 dark:border-zinc-700 dark:hover:bg-zinc-800"
+        >
+          {t("spawn.browse")}
+        </button>
+      </div>
+      <FieldError id={errorId} message={error} />
+    </div>
+  );
+}
+
 function ModelSelect({
   value,
   onChange,
@@ -128,6 +221,8 @@ export function SpawnAgentForm() {
   );
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [promptError, setPromptError] = useState<string | null>(null);
+  const [workspaceError, setWorkspaceError] = useState<string | null>(null);
 
   const supportedEfforts = (modelId: string): string[] => {
     const found = models.find((m) => m.modelId === modelId);
@@ -138,10 +233,16 @@ export function SpawnAgentForm() {
 
   const submit = async () => {
     const ws = workspace.trim() || teams.find((team) => team.id === teamId)?.workspace || "";
-    if (!prompt.trim() || !ws) {
-      setError(t("spawn.startAgent") + ": " + t("spawn.workspace"));
-      return;
+    let valid = true;
+    if (!prompt.trim()) {
+      setPromptError(t("spawn.errors.promptRequired"));
+      valid = false;
     }
+    if (!ws) {
+      setWorkspaceError(t("spawn.errors.workspaceRequired"));
+      valid = false;
+    }
+    if (!valid) return;
     setBusy(true);
     setError(null);
     try {
@@ -156,10 +257,16 @@ export function SpawnAgentForm() {
         permission_mode: permission,
       });
       selectAgent(agent.agent_id);
+      saveRecentWorkspace(ws);
       setPrompt("");
       await loadAll();
     } catch (err) {
-      setError(err instanceof Error ? err.message : String(err));
+      const message = err instanceof Error ? err.message : String(err);
+      if (message.includes("workspace does not exist")) {
+        setWorkspaceError(t("spawn.errors.workspaceNotFound"));
+      } else {
+        setError(message);
+      }
     } finally {
       setBusy(false);
     }
@@ -178,23 +285,27 @@ export function SpawnAgentForm() {
         <textarea
           id="spawn-prompt"
           value={prompt}
-          onChange={(e) => setPrompt(e.target.value)}
+          aria-invalid={promptError ? true : undefined}
+          aria-describedby={promptError ? "spawn-prompt-error" : undefined}
+          onChange={(e) => {
+            setPrompt(e.target.value);
+            if (e.target.value.trim()) setPromptError(null);
+          }}
           placeholder={t("spawn.promptPlaceholder")}
           rows={3}
           className={`${inputCls} resize-y`}
         />
+        <FieldError id="spawn-prompt-error" message={promptError} />
       </div>
-      <div>
-        <label className={labelCls} htmlFor="spawn-workspace">{t("spawn.workspace")}</label>
-        <input
-          id="spawn-workspace"
-          type="text"
-          value={workspace}
-          onChange={(e) => setWorkspace(e.target.value)}
-          placeholder={t("spawn.workspacePlaceholder")}
-          className={inputCls}
-        />
-      </div>
+      <WorkspaceField
+        id="spawn-workspace"
+        value={workspace}
+        error={workspaceError}
+        onChange={(value) => {
+          setWorkspace(value);
+          if (value.trim()) setWorkspaceError(null);
+        }}
+      />
       <PermissionRadio value={permission} onChange={setPermission} name="spawn-permission" />
       <details>
         <summary className="cursor-pointer text-sm font-medium text-fg-muted">{t("spawn.advanced")}</summary>
@@ -257,6 +368,8 @@ export function DelegateForm() {
   const [maxWorkers, setMaxWorkers] = useState(4);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [goalError, setGoalError] = useState<string | null>(null);
+  const [workspaceError, setWorkspaceError] = useState<string | null>(null);
 
   const supportedEfforts = (modelId: string): string[] => {
     const found = models.find((m) => m.modelId === modelId);
@@ -266,10 +379,16 @@ export function DelegateForm() {
   };
 
   const submit = async () => {
-    if (!goal.trim() || !workspace.trim()) {
-      setError(t("spawn.startDelegation") + ": " + t("spawn.workspace"));
-      return;
+    let valid = true;
+    if (!goal.trim()) {
+      setGoalError(t("spawn.errors.goalRequired"));
+      valid = false;
     }
+    if (!workspace.trim()) {
+      setWorkspaceError(t("spawn.errors.workspaceRequired"));
+      valid = false;
+    }
+    if (!valid) return;
     setBusy(true);
     setError(null);
     try {
@@ -282,10 +401,16 @@ export function DelegateForm() {
         max_workers: maxWorkers,
       })) as { orchestrator_agent_id?: string };
       if (handle.orchestrator_agent_id) selectAgent(handle.orchestrator_agent_id);
+      saveRecentWorkspace(workspace.trim());
       setGoal("");
       await loadAll();
     } catch (err) {
-      setError(err instanceof Error ? err.message : String(err));
+      const message = err instanceof Error ? err.message : String(err);
+      if (message.includes("workspace does not exist")) {
+        setWorkspaceError(t("spawn.errors.workspaceNotFound"));
+      } else {
+        setError(message);
+      }
     } finally {
       setBusy(false);
     }
@@ -304,23 +429,27 @@ export function DelegateForm() {
         <textarea
           id="delegate-goal"
           value={goal}
-          onChange={(e) => setGoal(e.target.value)}
+          aria-invalid={goalError ? true : undefined}
+          aria-describedby={goalError ? "delegate-goal-error" : undefined}
+          onChange={(e) => {
+            setGoal(e.target.value);
+            if (e.target.value.trim()) setGoalError(null);
+          }}
           placeholder={t("spawn.goalPlaceholder")}
           rows={3}
           className={`${inputCls} resize-y`}
         />
+        <FieldError id="delegate-goal-error" message={goalError} />
       </div>
-      <div>
-        <label className={labelCls} htmlFor="delegate-workspace">{t("spawn.workspace")}</label>
-        <input
-          id="delegate-workspace"
-          type="text"
-          value={workspace}
-          onChange={(e) => setWorkspace(e.target.value)}
-          placeholder={t("spawn.workspacePlaceholder")}
-          className={inputCls}
-        />
-      </div>
+      <WorkspaceField
+        id="delegate-workspace"
+        value={workspace}
+        error={workspaceError}
+        onChange={(value) => {
+          setWorkspace(value);
+          if (value.trim()) setWorkspaceError(null);
+        }}
+      />
       <PermissionRadio value={permission} onChange={setPermission} name="delegate-permission" />
       <div>
         <label className={labelCls} htmlFor="delegate-workers">{t("spawn.maxWorkers")}</label>

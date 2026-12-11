@@ -11,6 +11,7 @@ import {
 } from "./lib/tauri";
 import type { AgentDelta, CoreEvent } from "./types/api";
 import HeaderBar from "./components/HeaderBar";
+import ConfirmDialog from "./components/ConfirmDialog";
 import Sidebar from "./components/Sidebar";
 import Toaster from "./components/Toaster";
 import Dialog, { Sheet } from "./components/ui/Dialog";
@@ -72,6 +73,7 @@ export default function App() {
   const setSpawnSheet = useAppStore((s) => s.setSpawnSheet);
   const helpOpen = useAppStore((s) => s.helpOpen);
   const setHelpOpen = useAppStore((s) => s.setHelpOpen);
+  const pendingPage = useAppStore((s) => s.pendingPage);
 
   useEffect(() => {
     void loadAll();
@@ -258,6 +260,16 @@ export default function App() {
           ))}
         </dl>
       </Dialog>
+      <ConfirmDialog
+        open={pendingPage !== null}
+        title={t("settings.discardTitle")}
+        message={t("settings.discardMessage")}
+        confirmLabel={t("settings.discard")}
+        onClose={() => useAppStore.setState({ pendingPage: null })}
+        onConfirm={() => {
+          if (pendingPage) useAppStore.getState().forcePage(pendingPage);
+        }}
+      />
       <Toaster />
     </div>
   );

@@ -265,7 +265,11 @@ async fn spawn_agent_ui(
         ),
         None => None,
     };
-    let mut spawn = SpawnAgentRequest::worker(request.prompt, PathBuf::from(request.workspace));
+    let workspace_path = PathBuf::from(&request.workspace);
+    if !workspace_path.is_dir() {
+        return Err(format!("workspace does not exist: {}", workspace_path.display()));
+    }
+    let mut spawn = SpawnAgentRequest::worker(request.prompt, workspace_path);
     spawn.team_id = request.team_id;
     spawn.model_id = request.model;
     spawn.provider_id = request.provider;
@@ -612,6 +616,12 @@ async fn delegate_orchestration_ui(
         ),
         None => None,
     };
+    if !PathBuf::from(&request.workspace).is_dir() {
+        return Err(format!(
+            "workspace does not exist: {}",
+            request.workspace
+        ));
+    }
     let handle = state
         .orchestrator
         .delegate(
@@ -669,6 +679,7 @@ pub fn run() {
             Some(vec![]),
         ))
         .plugin(tauri_plugin_notification::init())
+        .plugin(tauri_plugin_dialog::init())
         .manage(state)
         .invoke_handler(tauri::generate_handler![
             get_app_state,
