@@ -42,7 +42,7 @@
     "windows": {
       "nsis": {
         "installMode": "currentUser",
-        "languages": ["Deutsch", "English"],
+        "languages": ["German", "English"],
         "displayLanguageSelector": true
       }
     }
