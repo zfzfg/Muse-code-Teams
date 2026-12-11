@@ -1,0 +1,50 @@
+{
+  "$schema": "https://schema.tauri.app/config/2",
+  "productName": "Muse-Code-Teams",
+  "version": "0.1.0",
+  "identifier": "com.mct.muse-code-teams",
+  "build": {
+    "beforeDevCommand": "pnpm dev",
+    "devUrl": "http://127.0.0.1:1420",
+    "beforeBuildCommand": "pnpm build",
+    "frontendDist": "../dist"
+  },
+  "app": {
+    "windows": [
+      {
+        "title": "Muse-Code-Teams",
+        "width": 1320,
+        "height": 840,
+        "minWidth": 940,
+        "minHeight": 620,
+        "resizable": true,
+        "fullscreen": false
+      }
+    ],
+    "security": {
+      "csp": null
+    }
+  },
+  "bundle": {
+    "active": true,
+    "targets": ["nsis"],
+    "icon": [
+      "icons/32x32.png",
+      "icons/128x128.png",
+      "icons/128x128@2x.png",
+      "icons/icon.icns",
+      "icons/icon.ico"
+    ],
+    "category": "DeveloperTool",
+    "shortDescription": "Muse-Code-Teams – orchestrate Muse agents from Claude Code",
+    "longDescription": "Muse-Code-Teams (MCT) is a local MCP server and live control center that lets external AI clients such as Claude Code start, steer and monitor teams of Muse agents, or delegate a whole goal to a Muse orchestrator.",
+    "copyright": "Copyright 2026 Muse-Code-Teams contributors",
+    "windows": {
+      "nsis": {
+        "installMode": "currentUser",
+        "languages": ["Deutsch", "English"],
+        "displayLanguageSelector": true
+      }
+    }
+  }
+}
