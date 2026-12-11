@@ -50,7 +50,7 @@ impl McpState {
         settings: SharedSettings,
     ) -> Self {
         let (enabled, configured_port) = {
-            let guard = settings.read().unwrap();
+            let guard = settings.read();
             (guard.mcp_enabled, guard.mcp_port)
         };
         Self {
@@ -84,7 +84,6 @@ impl McpState {
     fn bearer_token(&self) -> Option<String> {
         self.settings
             .read()
-            .unwrap()
             .bearer_token_value()
             .map(str::to_string)
     }
@@ -245,7 +244,7 @@ async fn guard_local_request(
 }
 
 async fn handle_health(State(state): State<McpState>, headers: HeaderMap) -> Response {
-    let settings = state.settings.read().unwrap();
+    let settings = state.settings.read();
     // Any browser Origin (or a foreign Host) gets a reduced payload
     // without agent/approval counters.
     let port = state.port();

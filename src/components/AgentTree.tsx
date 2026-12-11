@@ -3,7 +3,7 @@ import { useTranslation } from "react-i18next";
 import { useShallow } from "zustand/react/shallow";
 import { toast, useAppStore } from "../stores/useAppStore";
 import type { AgentRole, AgentStatus, PermissionMode } from "../types/api";
-import { stopAgent } from "../lib/tauri";
+import { clearHistory, stopAgent } from "../lib/tauri";
 import { MiniBadge, shortId, StatusIcon } from "./badges";
 import ActivityIndicator, { useLastActivityLabel } from "./ActivityIndicator";
 import ConfirmDialog from "./ConfirmDialog";
@@ -18,6 +18,7 @@ interface AgentMeta {
   reasoning_effort: string | null;
   permission_mode: PermissionMode;
   parent_agent_id: string | null;
+  historical: boolean;
 }
 
 function isLive(meta: AgentMeta) {
@@ -61,6 +62,7 @@ function AgentRow({
         reasoning_effort: a.reasoning_effort,
         permission_mode: a.permission_mode,
         parent_agent_id: a.parent_agent_id,
+        historical: a.historical ?? false,
       };
     }),
   );
@@ -186,6 +188,7 @@ export default function AgentTree() {
           a.reasoning_effort ?? "",
           a.parent_agent_id ?? "",
           a.permission_mode,
+          a.historical ? "1" : "0",
         ].join("|"),
       )
       .join("\n"),
@@ -202,7 +205,7 @@ export default function AgentTree() {
   const metas = useMemo<AgentMeta[]>(() => {
     if (!metaKey) return [];
     return metaKey.split("\n").map((line) => {
-      const [agent_id, team_id, role, status, model_id, reasoning_effort, parent_agent_id, permission_mode] =
+      const [agent_id, team_id, role, status, model_id, reasoning_effort, parent_agent_id, permission_mode, historical] =
         line.split("|");
       return {
         agent_id,
@@ -213,6 +216,7 @@ export default function AgentTree() {
         reasoning_effort: reasoning_effort || null,
         parent_agent_id: parent_agent_id || null,
         permission_mode: permission_mode as PermissionMode,
+        historical: historical === "1",
       };
     });
   }, [metaKey]);
@@ -247,8 +251,9 @@ export default function AgentTree() {
       out.push({ id: meta.agent_id, parent: meta.parent_agent_id, hasChildren: kids.length > 0 });
       if (!collapsed.has(meta.agent_id)) kids.forEach(walk);
     };
+    const live = metas.filter((a) => !a.historical);
     for (const team of teams) {
-      const teamAgents = metas.filter((a) => a.team_id === team.id);
+      const teamAgents = live.filter((a) => a.team_id === team.id);
       teamAgents
         .filter((a) => a.role === "orchestrator")
         .forEach(walk);
@@ -256,7 +261,7 @@ export default function AgentTree() {
         .filter((a) => a.role !== "orchestrator" && (!a.parent_agent_id || !byId.has(a.parent_agent_id)))
         .forEach(walk);
     }
-    metas
+    live
       .filter((a) => !teams.some((team) => team.id === a.team_id))
       .forEach(walk);
     return out;
@@ -350,8 +355,10 @@ export default function AgentTree() {
     );
   };
 
-  const hasAny = metas.length > 0;
-  const orphanAgents = metas.filter((a) => !teams.some((team) => team.id === a.team_id));
+  const liveMetas = metas.filter((a) => !a.historical);
+  const historyMetas = metas.filter((a) => a.historical);
+  const hasAny = liveMetas.length > 0;
+  const orphanAgents = liveMetas.filter((a) => !teams.some((team) => team.id === a.team_id));
 
   return (
     <section aria-label={t("tree.teams")} className="flex min-h-0 flex-1 flex-col">
@@ -375,7 +382,7 @@ export default function AgentTree() {
         ) : null}
 
         {teams.map((team) => {
-          const teamAgents = metas.filter((a) => a.team_id === team.id);
+          const teamAgents = liveMetas.filter((a) => a.team_id === team.id);
           const teamOrchestrators = teamAgents.filter((a) => a.role === "orchestrator");
           const visibleStandalone = teamAgents.filter(
             (a) => a.role !== "orchestrator" && (!a.parent_agent_id || !byId.has(a.parent_agent_id)),
@@ -398,6 +405,39 @@ export default function AgentTree() {
         })}
 
         {orphanAgents.map((meta) => renderAgent(meta, 0))}
+
+        {historyMetas.length > 0 ? (
+          <div className="mt-2">
+            <div className="flex items-start justify-between px-2">
+              <details className="min-w-0 flex-1">
+                <summary className="cursor-pointer text-xs font-bold uppercase tracking-wider text-zinc-500 dark:text-zinc-400">
+                  {t("tree.history")} ({historyMetas.length})
+                </summary>
+                <div className="mt-1">
+                  {historyMetas.map((meta) => renderAgent(meta, 0))}
+                </div>
+              </details>
+              <button
+                type="button"
+                onClick={() => {
+                  void clearHistory()
+                    .then(() => useAppStore.getState().loadAll())
+                    .catch((err) =>
+                      toast.error(
+                        t("errors.actionFailed", {
+                          action: t("tree.clearHistory"),
+                          message: err instanceof Error ? err.message : String(err),
+                        }),
+                      ),
+                    );
+                }}
+                className="rounded px-1.5 py-0.5 text-xs font-medium text-danger-text hover:bg-danger/10"
+              >
+                {t("tree.clearHistory")}
+              </button>
+            </div>
+          </div>
+        ) : null}
       </div>
       <ConfirmDialog
         open={stopConfirmId !== null}

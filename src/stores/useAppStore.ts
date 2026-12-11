@@ -55,6 +55,7 @@ interface AppStore {
   error: string | null;
   settings: AppSettings | null;
   mcpEnabled: boolean;
+  mcpError: string | null;
   mcpPort: number;
   mcpUrl: string;
   teams: Team[];
@@ -79,13 +80,14 @@ interface AppStore {
   pendingPage: Page | null;
 
   loadAll: () => Promise<void>;
+  refreshTeams: () => Promise<void>;
   refreshPending: () => Promise<void>;
   refreshAudit: () => Promise<void>;
   refreshModels: (force: boolean) => Promise<void>;
   applyCoreEvent: (event: CoreEvent) => void;
   applyAgentDelta: (delta: AgentDelta) => void;
   reloadAgent: (agentId: string) => Promise<void>;
-  applyMcpStatus: (payload: { enabled: boolean; port: number; url?: string }) => void;
+  applyMcpStatus: (payload: { enabled: boolean; port: number; url?: string; error?: string | null }) => void;
   selectAgent: (id: string | null) => void;
   setPage: (page: Page) => void;
   setConnectOpen: (open: boolean) => void;
@@ -149,6 +151,7 @@ export const useAppStore = create<AppStore>((set, get) => ({
   error: null,
   settings: null,
   mcpEnabled: true,
+  mcpError: null,
   mcpPort: 47821,
   mcpUrl: "http://127.0.0.1:47821/mcp",
   teams: [],
@@ -198,6 +201,7 @@ export const useAppStore = create<AppStore>((set, get) => ({
         loading: false,
         settings: state.settings,
         mcpEnabled: state.mcp_enabled,
+        mcpError: state.mcp_error ?? null,
         mcpPort: state.mcp_port,
         mcpUrl: state.mcp_url,
         teams: state.teams,
@@ -293,6 +297,15 @@ export const useAppStore = create<AppStore>((set, get) => ({
     });
   },
 
+  refreshTeams: async () => {
+    try {
+      const teams = await api.listTeams();
+      set({ teams });
+    } catch {
+      // Transient IPC errors surface via the next event/resync.
+    }
+  },
+
   applyCoreEvent: (event) => {
     const state = get();
     if (event.delta) {
@@ -329,7 +342,7 @@ export const useAppStore = create<AppStore>((set, get) => ({
       }
     }
     if (event.kind === "team-updated") {
-      void state.loadAll();
+      void state.refreshTeams();
     }
     if (event.kind === "audit" && event.audit) {
       const exists = state.audit.some((a) => a.id === event.audit!.id);
@@ -342,6 +355,7 @@ export const useAppStore = create<AppStore>((set, get) => ({
   applyMcpStatus: (payload) => {
     set({
       mcpEnabled: payload.enabled,
+      mcpError: payload.error ?? null,
       mcpPort: payload.port,
       mcpUrl: payload.url ?? `http://127.0.0.1:${payload.port}/mcp`,
       settings: get().settings

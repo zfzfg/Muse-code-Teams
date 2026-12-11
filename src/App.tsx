@@ -7,6 +7,7 @@ import {
   isTauri,
   listenEvent,
   MCP_STATUS_EVENT_NAME,
+  RESYNC_EVENT_NAME,
   startDemoDeltaGenerator,
 } from "./lib/tauri";
 import type { AgentDelta, CoreEvent } from "./types/api";
@@ -74,6 +75,8 @@ export default function App() {
   const helpOpen = useAppStore((s) => s.helpOpen);
   const setHelpOpen = useAppStore((s) => s.setHelpOpen);
   const pendingPage = useAppStore((s) => s.pendingPage);
+  const mcpError = useAppStore((s) => s.mcpError);
+  const setPage = useAppStore((s) => s.setPage);
 
   useEffect(() => {
     void loadAll();
@@ -96,15 +99,22 @@ export default function App() {
       if (disposed) unlistenDelta();
       else unlisteners.push(unlistenDelta);
 
-      const unlistenStatus = await listenEvent<{ enabled: boolean; port: number; url?: string }>(
-        MCP_STATUS_EVENT_NAME,
-        (payload) => {
-          applyMcpStatus(payload);
-          void useAppStore.getState().loadAll();
-        },
-      );
+      const unlistenStatus = await listenEvent<{
+        enabled: boolean;
+        port: number;
+        url?: string;
+        error?: string | null;
+      }>(MCP_STATUS_EVENT_NAME, (payload) => {
+        applyMcpStatus(payload);
+      });
       if (disposed) unlistenStatus();
       else unlisteners.push(unlistenStatus);
+
+      const unlistenResync = await listenEvent<unknown>(RESYNC_EVENT_NAME, () => {
+        void loadAll();
+      });
+      if (disposed) unlistenResync();
+      else unlisteners.push(unlistenResync);
     })();
     return () => {
       disposed = true;
@@ -204,6 +214,23 @@ export default function App() {
   return (
     <div className="flex h-full flex-col">
       <HeaderBar />
+      {mcpError ? (
+        <div
+          className="flex flex-wrap items-center gap-2 border-b border-danger/30 bg-danger/10 px-4 py-2 text-sm text-danger-text"
+          role="alert"
+        >
+          <span className="min-w-0 flex-1 break-words font-medium">
+            {t("errors.mcpStartFailed", { error: mcpError })}
+          </span>
+          <button
+            type="button"
+            onClick={() => setPage("settings")}
+            className="shrink-0 rounded-md border border-danger-text px-2.5 py-1 text-xs font-semibold hover:bg-danger/10"
+          >
+            {t("errors.openSettings")}
+          </button>
+        </div>
+      ) : null}
       {demoMode ? (
         <div className="bg-amber-100 px-4 py-1.5 text-center text-xs font-medium text-amber-800 dark:bg-amber-950 dark:text-amber-200" role="status">
           {t("demo.banner")}

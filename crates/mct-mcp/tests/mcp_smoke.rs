@@ -118,6 +118,22 @@ async fn http_raw(
     HttpResponse { status, body }
 }
 
+fn init_test_history() {
+    static ONCE: std::sync::Once = std::sync::Once::new();
+    ONCE.call_once(|| {
+        let path = std::env::temp_dir().join(format!(
+            "mct-history-test-{}-{}.jsonl",
+            std::process::id(),
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .map(|d| d.as_nanos())
+                .unwrap_or(0)
+        ));
+        let _ = std::fs::remove_file(&path);
+        std::env::set_var("MCT_HISTORY_PATH", &path);
+    });
+}
+
 fn rpc(id: u64, method: &str, params: Value) -> Value {
     json!({"jsonrpc": "2.0", "id": id, "method": method, "params": params})
 }
@@ -138,6 +154,7 @@ fn tool_names(list_body: &Value) -> Vec<String> {
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn mcp_external_scope_gate_auth_and_tools() {
     let settings = AppSettings::default();
+    init_test_history();
     let (manager, shared, _events) = build_core(settings);
     let registry = Arc::new(mct_core::DelegationRegistry::new());
     let orchestrator = Arc::new(mct_core::OrchestratorService::new(
@@ -224,7 +241,7 @@ async fn mcp_external_scope_gate_auth_and_tools() {
 
     // Bearer auth: enable a token in shared settings + runtime gate stays on.
     {
-        let mut guard = shared.write().unwrap();
+        let mut guard = shared.write();
         guard.bearer_token = Some("smoke-secret".to_string());
     }
     let denied = http_post(addr, "/mcp", &rpc(6, "tools/list", json!({})), None).await;
@@ -303,7 +320,7 @@ async fn mcp_external_scope_gate_auth_and_tools() {
     assert!(health_local.body.get("active_agents").is_some());
 
     {
-        let mut guard = shared.write().unwrap();
+        let mut guard = shared.write();
         guard.bearer_token = None;
     }
 
@@ -312,6 +329,7 @@ async fn mcp_external_scope_gate_auth_and_tools() {
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn mcp_orchestrator_scope_recursion_guard_and_complete() {
+    init_test_history();
     let (manager, shared, _events) = build_core(AppSettings::default());
     let registry = Arc::new(mct_core::DelegationRegistry::new());
     let orchestrator = Arc::new(mct_core::OrchestratorService::new(

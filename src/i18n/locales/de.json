@@ -59,6 +59,8 @@
   "tree": {
     "teams": "Teams und Agenten",
     "externalClient": "Externer Client (z. B. Claude Code)",
+    "history": "Verlauf",
+    "clearHistory": "Verlauf leeren",
     "noAgents": "Noch keine Agenten.",
     "noAgentsHint": "Starte unten einen Worker oder verbinde Claude Code über den MCP-Endpunkt.",
     "stop": "Stoppen",
@@ -243,7 +245,9 @@
     "loadFailedTitle": "Die App konnte nicht geladen werden",
     "loadFailedHint": "Prüfe, ob MCT läuft, und versuche es erneut. Die Fehlermeldung unten hilft bei der Suche.",
     "retry": "Erneut versuchen",
-    "dismiss": "Schließen"
+    "dismiss": "Schließen",
+    "mcpStartFailed": "MCP-Server konnte nicht starten: {{error}}",
+    "openSettings": "Zu den Einstellungen"
   },
   "shortcuts": {
     "title": "Tastaturkürzel",

@@ -14,7 +14,8 @@ use serde::{Deserialize, Serialize};
 use serde_json::json;
 use std::collections::HashMap;
 use std::path::PathBuf;
-use std::sync::{Arc, Mutex};
+use parking_lot::Mutex;
+use std::sync::Arc;
 use std::time::Duration;
 use tokio::sync::oneshot;
 
@@ -61,7 +62,7 @@ impl DelegationRegistry {
         context: DelegationContext,
         report_tx: oneshot::Sender<OrchestrationReport>,
     ) {
-        self.slots.lock().unwrap().insert(
+        self.slots.lock().insert(
             context.token.clone(),
             DelegationSlot {
                 context,
@@ -73,19 +74,18 @@ impl DelegationRegistry {
     pub fn context_for(&self, token: &str) -> Option<DelegationContext> {
         self.slots
             .lock()
-            .unwrap()
             .get(token)
             .map(|s| s.context.clone())
     }
 
     pub fn is_valid(&self, token: &str) -> bool {
-        self.slots.lock().unwrap().contains_key(token)
+        self.slots.lock().contains_key(token)
     }
 
     /// Deliver the final report (idempotent: first report wins).
     pub fn complete(&self, token: &str, report: OrchestrationReport) -> Result<()> {
         let sender = {
-            let mut guard = self.slots.lock().unwrap();
+            let mut guard = self.slots.lock();
             let Some(slot) = guard.get_mut(token) else {
                 anyhow::bail!("unknown or expired orchestrator token");
             };
@@ -101,11 +101,11 @@ impl DelegationRegistry {
     }
 
     pub fn remove(&self, token: &str) {
-        self.slots.lock().unwrap().remove(token);
+        self.slots.lock().remove(token);
     }
 
     pub fn count(&self) -> usize {
-        self.slots.lock().unwrap().len()
+        self.slots.lock().len()
     }
 
     /// Worker agents currently belonging to the delegation's team.
@@ -230,7 +230,7 @@ impl OrchestratorService {
         };
         // Patch the orchestrator id into the registry context.
         {
-            let mut slots = self.registry.slots.lock().unwrap();
+            let mut slots = self.registry.slots.lock();
             if let Some(slot) = slots.get_mut(&token) {
                 slot.context.orchestrator_agent_id = orchestrator.agent_id.clone();
             }

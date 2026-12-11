@@ -5,7 +5,7 @@ use crate::models::PermissionMode;
 use anyhow::{Context, Result};
 use serde::{Deserialize, Serialize};
 use std::path::PathBuf;
-use std::sync::RwLock;
+use parking_lot::RwLock;
 
 pub const DEFAULT_MCP_PORT: u16 = 47821;
 
@@ -203,7 +203,7 @@ pub fn save(settings: &AppSettings) -> Result<()> {
 }
 
 /// Shared, lockable settings handle used across manager/MCP/Tauri.
-pub type SharedSettings = std::sync::Arc<RwLock<AppSettings>>;
+pub type SharedSettings = std::sync::Arc<parking_lot::RwLock<AppSettings>>;
 
 pub fn shared(settings: AppSettings) -> SharedSettings {
     std::sync::Arc::new(RwLock::new(settings))

@@ -101,6 +101,7 @@ const demoAgents: AppStateDto["agents"] = [
     error: null,
     result_summary: null,
     seq: 0,
+    historical: false,
     created_at: now(),
     updated_at: now(),
     finished_at: null,
@@ -130,6 +131,7 @@ const demoAgents: AppStateDto["agents"] = [
     error: null,
     result_summary: null,
     seq: 0,
+    historical: false,
     created_at: now(),
     updated_at: now(),
     finished_at: null,
@@ -169,6 +171,7 @@ function demoState(): AppStateDto {
   return {
     settings: { ...demoSettings },
     mcp_enabled: demoSettings.mcp_enabled,
+    mcp_error: null,
     mcp_port: demoSettings.mcp_port,
     mcp_url: `http://127.0.0.1:${demoSettings.mcp_port}/mcp`,
     active_agents: demoAgents.filter((a) => a.status === "running").length,
@@ -250,6 +253,7 @@ export async function spawnAgentUi(request: SpawnUiRequest): Promise<AppStateDto
       updated_at: now(),
       finished_at: null,
       seq: 0,
+      historical: false,
     };
     demoAgents.push(agent);
     return agent;
@@ -362,6 +366,16 @@ export async function pickWorkspaceFolder(): Promise<string | null> {
   const selected = await open({ directory: true, multiple: false });
   if (Array.isArray(selected)) return selected[0] ?? null;
   return selected ?? null;
+}
+
+export async function clearHistory(): Promise<void> {
+  if (!isTauri) {
+    for (let i = demoAgents.length - 1; i >= 0; i--) {
+      if (demoAgents[i].historical) demoAgents.splice(i, 1);
+    }
+    return;
+  }
+  return invoke<void>("clear_history");
 }
 
 export async function openWorkspace(path: string): Promise<void> {

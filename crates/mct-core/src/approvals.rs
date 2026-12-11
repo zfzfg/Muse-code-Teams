@@ -7,7 +7,7 @@
 
 use crate::models::{now_rfc3339, ApprovalItem, ApprovalStatus, CoreEvent, UserInputItem};
 use std::collections::HashMap;
-use std::sync::Mutex;
+use parking_lot::Mutex;
 use tokio::sync::broadcast;
 
 #[derive(Default)]
@@ -69,7 +69,7 @@ impl ApprovalQueue {
         }
         let snapshot = item.clone();
         {
-            let mut state = self.state.lock().unwrap();
+            let mut state = self.state.lock();
             state
                 .approval_by_agent
                 .entry(item.agent_id.clone())
@@ -87,7 +87,7 @@ impl ApprovalQueue {
         }
         let snapshot = item.clone();
         {
-            let mut state = self.state.lock().unwrap();
+            let mut state = self.state.lock();
             state
                 .input_by_agent
                 .entry(item.agent_id.clone())
@@ -100,7 +100,7 @@ impl ApprovalQueue {
 
     /// Remove and return a pending approval (marks it decided).
     pub fn take_approval(&self, approval_id: &str) -> Option<ApprovalItem> {
-        let mut state = self.state.lock().unwrap();
+        let mut state = self.state.lock();
         let mut item = state.approvals.remove(approval_id)?;
         item.status = ApprovalStatus::Decided;
         if let Some(list) = state.approval_by_agent.get_mut(&item.agent_id) {
@@ -110,7 +110,7 @@ impl ApprovalQueue {
     }
 
     pub fn take_user_input(&self, user_input_id: &str) -> Option<UserInputItem> {
-        let mut state = self.state.lock().unwrap();
+        let mut state = self.state.lock();
         let mut item = state.user_inputs.remove(user_input_id)?;
         item.status = ApprovalStatus::Decided;
         if let Some(list) = state.input_by_agent.get_mut(&item.agent_id) {
@@ -121,7 +121,7 @@ impl ApprovalQueue {
 
     /// Drop every pending item for an agent (stop/shutdown cleanup).
     pub fn clear_agent(&self, agent_id: &str) {
-        let mut state = self.state.lock().unwrap();
+        let mut state = self.state.lock();
         if let Some(ids) = state.approval_by_agent.remove(agent_id) {
             for id in ids {
                 state.approvals.remove(&id);
@@ -135,21 +135,21 @@ impl ApprovalQueue {
     }
 
     pub fn pending_approvals(&self) -> Vec<ApprovalItem> {
-        let state = self.state.lock().unwrap();
+        let state = self.state.lock();
         let mut items: Vec<ApprovalItem> = state.approvals.values().cloned().collect();
         items.sort_by(|a, b| a.created_at.cmp(&b.created_at));
         items
     }
 
     pub fn pending_user_inputs(&self) -> Vec<UserInputItem> {
-        let state = self.state.lock().unwrap();
+        let state = self.state.lock();
         let mut items: Vec<UserInputItem> = state.user_inputs.values().cloned().collect();
         items.sort_by(|a, b| a.created_at.cmp(&b.created_at));
         items
     }
 
     pub fn pending_count(&self) -> usize {
-        let state = self.state.lock().unwrap();
+        let state = self.state.lock();
         state.approvals.len() + state.user_inputs.len()
     }
 

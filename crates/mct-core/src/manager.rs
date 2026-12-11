@@ -9,7 +9,7 @@ use crate::models::{
     UserInputItem,
 };
 use crate::settings::{AppSettings, SharedSettings};
-use crate::storage::AuditStore;
+use crate::storage::{AuditStore, HistoryStore};
 use anyhow::{Context, Result};
 use mct_msp::client::{ConnectConfig, MspConnection};
 use mct_msp::protocol::{
@@ -19,7 +19,8 @@ use serde_json::{json, Value};
 use std::collections::{HashMap, HashSet};
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
-use std::sync::{Arc, Mutex};
+use parking_lot::Mutex;
+use std::sync::Arc;
 use std::time::{Duration, Instant};
 use tokio::sync::broadcast;
 
@@ -79,7 +80,7 @@ pub struct AgentEntry {
 
 impl AgentEntry {
     fn snapshot(&self) -> AgentSnapshot {
-        let mut snap = self.snapshot.lock().unwrap().clone();
+        let mut snap = self.snapshot.lock().clone();
         snap.seq = self.seq.load(Ordering::SeqCst);
         snap
     }
@@ -89,7 +90,7 @@ impl AgentEntry {
     }
 
     fn update<F: FnOnce(&mut AgentSnapshot)>(&self, f: F) {
-        let mut guard = self.snapshot.lock().unwrap();
+        let mut guard = self.snapshot.lock();
         f(&mut guard);
         guard.updated_at = now_rfc3339();
     }
@@ -103,6 +104,7 @@ pub struct TeamManager {
     agents: Mutex<HashMap<String, Arc<AgentEntry>>>,
     pub approvals: Arc<ApprovalQueue>,
     pub audit: Arc<AuditStore>,
+    pub history: Arc<HistoryStore>,
     events: broadcast::Sender<CoreEvent>,
     active_count: Arc<AtomicUsize>,
     models_cache: ModelsCache,
@@ -113,6 +115,7 @@ impl TeamManager {
         settings: SharedSettings,
         approvals: Arc<ApprovalQueue>,
         audit: Arc<AuditStore>,
+        history: Arc<HistoryStore>,
         events: broadcast::Sender<CoreEvent>,
     ) -> Self {
         Self {
@@ -121,6 +124,7 @@ impl TeamManager {
             agents: Mutex::new(HashMap::new()),
             approvals,
             audit,
+            history,
             events,
             active_count: Arc::new(AtomicUsize::new(0)),
             models_cache: Arc::new(Mutex::new(None)),
@@ -128,7 +132,7 @@ impl TeamManager {
     }
 
     pub fn settings(&self) -> AppSettings {
-        self.settings.read().unwrap().clone()
+        self.settings.read().clone()
     }
 
     pub fn shared_settings(&self) -> SharedSettings {
@@ -173,7 +177,6 @@ impl TeamManager {
         };
         self.teams
             .lock()
-            .unwrap()
             .insert(team.id.clone(), team.clone());
         let _ = self.events.send(CoreEvent {
             kind: "team-updated".to_string(),
@@ -191,17 +194,17 @@ impl TeamManager {
     }
 
     pub fn get_team(&self, team_id: &str) -> Option<Team> {
-        self.teams.lock().unwrap().get(team_id).cloned()
+        self.teams.lock().get(team_id).cloned()
     }
 
     pub fn list_teams(&self) -> Vec<Team> {
-        let mut teams: Vec<Team> = self.teams.lock().unwrap().values().cloned().collect();
+        let mut teams: Vec<Team> = self.teams.lock().values().cloned().collect();
         teams.sort_by(|a, b| a.created_at.cmp(&b.created_at));
         teams
     }
 
     fn ensure_default_team(&self, workspace: &std::path::Path) -> Team {
-        let mut teams = self.teams.lock().unwrap();
+        let mut teams = self.teams.lock();
         if let Some(existing) = teams.values().next() {
             return existing.clone();
         }
@@ -222,7 +225,7 @@ impl TeamManager {
     /// Catalog with a 5-minute cache; provider override `echo` skips it.
     pub async fn list_models(&self, force_refresh: bool) -> Result<Vec<ModelEntry>> {
         if !force_refresh {
-            if let Some((at, models)) = self.models_cache.lock().unwrap().as_ref() {
+            if let Some((at, models)) = self.models_cache.lock().as_ref() {
                 if at.elapsed() < Duration::from_secs(300) {
                     return Ok(models.clone());
                 }
@@ -232,7 +235,7 @@ impl TeamManager {
         let models = mct_msp::catalog::fetch_models(configured.as_deref(), None)
             .await
             .context("failed to load Muse model catalog")?;
-        *self.models_cache.lock().unwrap() = Some((Instant::now(), models.clone()));
+        *self.models_cache.lock() = Some((Instant::now(), models.clone()));
         Ok(models)
     }
 
@@ -414,6 +417,7 @@ impl TeamManager {
             error: None,
             result_summary: None,
             seq: 0,
+            historical: false,
             created_at: now_rfc3339(),
             updated_at: now_rfc3339(),
             finished_at: None,
@@ -429,7 +433,6 @@ impl TeamManager {
         });
         self.agents
             .lock()
-            .unwrap()
             .insert(agent_id.clone(), entry.clone());
         self.active_count.fetch_add(1, Ordering::SeqCst);
 
@@ -447,7 +450,7 @@ impl TeamManager {
         {
             Ok(pair) => pair,
             Err(err) => {
-                self.agents.lock().unwrap().remove(&agent_id);
+                self.agents.lock().remove(&agent_id);
                 self.active_count.fetch_sub(1, Ordering::SeqCst);
                 entry.update(|s| {
                     s.status = AgentStatus::Failed;
@@ -457,7 +460,7 @@ impl TeamManager {
                 return Err(err).context("turn/start failed");
             }
         };
-        *entry.turn_id.lock().unwrap() = Some(turn_id);
+        *entry.turn_id.lock() = Some(turn_id);
         let snap = entry.snapshot();
         self.emit_agent(snap.clone());
         Ok(snap)
@@ -511,11 +514,17 @@ impl TeamManager {
         let events = self.events.clone();
         let approvals = self.approvals.clone();
         let active_count = self.active_count.clone();
+        let history = self.history.clone();
         tokio::spawn(async move {
             loop {
                 let note = match notify_rx.recv().await {
                     Ok(n) => n,
-                    Err(broadcast::error::RecvError::Lagged(_)) => continue,
+                    Err(broadcast::error::RecvError::Lagged(_)) => {
+                        // AP-14: resync this agent with a full snapshot
+                        // instead of silently dropping missed events.
+                        let _ = events.send(CoreEvent::agent_updated(entry_clone.snapshot()));
+                        continue;
+                    }
                     Err(_) => break,
                 };
                 handle_notification(
@@ -523,6 +532,7 @@ impl TeamManager {
                     &events,
                     &approvals,
                     &active_count,
+                    &history,
                     &note.method,
                     &note.params,
                 );
@@ -533,20 +543,29 @@ impl TeamManager {
     // -- queries --------------------------------------------------------------
 
     pub fn get_agent(&self, agent_id: &str) -> Option<AgentSnapshot> {
-        self.agents
-            .lock()
-            .unwrap()
-            .get(agent_id)
-            .map(|e| e.snapshot())
+        let live = self.agents.lock().get(agent_id).map(|e| e.snapshot());
+        live.or_else(|| self.history.get(agent_id))
     }
 
     pub fn list_agents(&self, team_id: Option<&str>) -> Vec<AgentSnapshot> {
-        let guard = self.agents.lock().unwrap();
+        let guard = self.agents.lock();
         let mut out: Vec<AgentSnapshot> = guard
             .values()
             .map(|e| e.snapshot())
             .filter(|s| team_id.map(|t| s.team_id == t).unwrap_or(true))
             .collect();
+        let live_ids: std::collections::HashSet<String> =
+            out.iter().map(|s| s.agent_id.clone()).collect();
+        for mut snap in self.history.list() {
+            if live_ids.contains(&snap.agent_id) {
+                continue;
+            }
+            if !team_id.map(|t| snap.team_id == t).unwrap_or(true) {
+                continue;
+            }
+            snap.historical = true;
+            out.push(snap);
+        }
         out.sort_by(|a, b| b.created_at.cmp(&a.created_at));
         out
     }
@@ -554,14 +573,13 @@ impl TeamManager {
     fn entry(&self, agent_id: &str) -> Result<Arc<AgentEntry>> {
         self.agents
             .lock()
-            .unwrap()
             .get(agent_id)
             .cloned()
             .with_context(|| format!("agent {agent_id} not found"))
     }
 
     fn entry_by_session(&self, session_id: &str) -> Option<Arc<AgentEntry>> {
-        let guard = self.agents.lock().unwrap();
+        let guard = self.agents.lock();
         guard
             .values()
             .find(|e| e.snapshot().session_id == session_id)
@@ -645,7 +663,7 @@ impl TeamManager {
                 .await
             {
                 Ok((turn_id, _)) => {
-                    *entry.turn_id.lock().unwrap() = Some(turn_id);
+                    *entry.turn_id.lock() = Some(turn_id);
                 }
                 Err(err) => {
                     entry.update(|s| {
@@ -658,7 +676,7 @@ impl TeamManager {
                 }
             }
         } else {
-            let expected = entry.turn_id.lock().unwrap().clone();
+            let expected = entry.turn_id.lock().clone();
             let steered = match &expected {
                 Some(turn_id) => entry
                     .connection
@@ -676,7 +694,7 @@ impl TeamManager {
                     .turn_start(&session_id, message, effort.as_deref(), None)
                     .await
                     .context("steer fallback turn/start failed")?;
-                *entry.turn_id.lock().unwrap() = Some(turn_id);
+                *entry.turn_id.lock() = Some(turn_id);
             }
         }
         let snap = entry.snapshot();
@@ -688,7 +706,7 @@ impl TeamManager {
         let entry = self.entry(agent_id)?;
         let snap = entry.snapshot();
         if !snap.status.is_terminal() {
-            let turn_id = entry.turn_id.lock().unwrap().clone();
+            let turn_id = entry.turn_id.lock().clone();
             let _ = entry
                 .connection
                 .turn_interrupt(&snap.session_id, turn_id.as_deref())
@@ -699,6 +717,7 @@ impl TeamManager {
             });
             self.approvals.clear_agent(agent_id);
             self.finish_entry(&entry);
+            self.persist_history(&entry);
         }
         entry.connection.shutdown().await;
         let snap = entry.snapshot();
@@ -707,7 +726,7 @@ impl TeamManager {
     }
 
     pub async fn shutdown_all(&self) {
-        let ids: Vec<String> = self.agents.lock().unwrap().keys().cloned().collect();
+        let ids: Vec<String> = self.agents.lock().keys().cloned().collect();
         for id in ids {
             let _ = self.stop_agent(&id).await;
         }
@@ -717,6 +736,15 @@ impl TeamManager {
         if !entry.finished.swap(true, Ordering::SeqCst) {
             self.active_count.fetch_sub(1, Ordering::SeqCst);
         }
+    }
+
+    fn persist_history(&self, entry: &AgentEntry) {
+        self.history.append(&entry.snapshot());
+    }
+
+    /// Clear the persisted agent history (AP-14).
+    pub fn clear_history(&self) {
+        self.history.clear();
     }
 
     // -- approvals --------------------------------------------------------------
@@ -834,6 +862,7 @@ fn handle_notification(
     events: &broadcast::Sender<CoreEvent>,
     approvals: &ApprovalQueue,
     active_count: &AtomicUsize,
+    history: &HistoryStore,
     method: &str,
     params: &Value,
 ) {
@@ -853,12 +882,10 @@ fn handle_notification(
                 entry
                     .item_deltas
                     .lock()
-                    .unwrap()
                     .insert(item_id.to_string());
                 let kind = entry
                     .item_kinds
                     .lock()
-                    .unwrap()
                     .get(item_id)
                     .cloned()
                     .unwrap_or_default();
@@ -926,7 +953,7 @@ fn handle_notification(
                 });
                 let streamed = item_id
                     .as_ref()
-                    .map(|id| entry.item_deltas.lock().unwrap().contains(id))
+                    .map(|id| entry.item_deltas.lock().contains(id))
                     .unwrap_or(false);
                 if !streamed {
                     let kind = item_kind_of(item).unwrap_or_default();
@@ -1070,6 +1097,7 @@ fn handle_notification(
             if !entry.finished.swap(true, Ordering::SeqCst) {
                 active_count.fetch_sub(1, Ordering::SeqCst);
             }
+            history.append(&entry.snapshot());
             let _ = events.send(CoreEvent::agent_updated(entry.snapshot()));
         }
         _ => {}
@@ -1185,7 +1213,7 @@ fn remember_item(entry: &AgentEntry, params: &Value, item: &Value) {
             .and_then(Value::as_str)
             .map(str::to_string);
         let timeline_kind = timeline_kind_of(&kind).to_string();
-        entry.item_kinds.lock().unwrap().insert(id.clone(), kind);
+        entry.item_kinds.lock().insert(id.clone(), kind);
         entry.update(|s| {
             timeline_upsert(&mut s.timeline, &id, &timeline_kind, None, status, name, None);
         });

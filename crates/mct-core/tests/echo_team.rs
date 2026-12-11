@@ -7,12 +7,30 @@ use mct_core::models::AgentStatus;
 use mct_core::{build_core, AppSettings};
 use std::time::Duration;
 
+fn init_test_history() {
+    static ONCE: std::sync::Once = std::sync::Once::new();
+    ONCE.call_once(|| {
+        let path = std::env::temp_dir().join(format!(
+            "mct-history-test-{}-{}.jsonl",
+            std::process::id(),
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .map(|d| d.as_nanos())
+                .unwrap_or(0)
+        ));
+        let _ = std::fs::remove_file(&path);
+        std::env::set_var("MCT_HISTORY_PATH", &path);
+    });
+}
+
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn manager_runs_two_echo_workers_in_parallel() {
     if mct_msp::locator::locate_muse_binary(None).is_none() {
         eprintln!("muse binary not found; skipping");
         return;
     }
+    init_test_history();
+    init_test_history();
     let (manager, _shared, _events) = build_core(AppSettings::default());
     let workspace = std::env::temp_dir();
 

@@ -122,7 +122,8 @@ pub fn tray_tooltip(state: &AppState) -> String {
         labels.mcp_paused
     };
     let active = state.manager.active_count();
-    if settings.language == "en" {
+    let pending = state.manager.approvals.pending_count();
+    let base = if settings.language == "en" {
         if active == 1 {
             format!("Muse-Code-Teams – MCP {status} · {active} agent")
         } else {
@@ -132,13 +133,52 @@ pub fn tray_tooltip(state: &AppState) -> String {
         format!("Muse-Code-Teams – MCP {status} · {active} Agent")
     } else {
         format!("Muse-Code-Teams – MCP {status} · {active} Agenten")
+    };
+    if pending == 0 {
+        base
+    } else if settings.language == "en" {
+        if pending == 1 {
+            format!("{base} · {pending} approval open")
+        } else {
+            format!("{base} · {pending} approvals open")
+        }
+    } else if pending == 1 {
+        format!("{base} · {pending} Freigabe offen")
+    } else {
+        format!("{base} · {pending} Freigaben offen")
     }
+}
+
+fn tray_icon(app: &AppHandle, pending_approvals: usize) -> Option<tauri::image::Image<'static>> {
+    let base = app.default_window_icon()?;
+    let (width, height) = (base.width(), base.height());
+    let mut rgba = base.rgba().to_vec();
+    if pending_approvals > 0 {
+        // Amber badge dot at bottom-right (AP-14).
+        let radius = 6i32;
+        let (cx, cy) = (width as i32 - radius - 2, height as i32 - radius - 2);
+        for y in 0..height as i32 {
+            for x in 0..width as i32 {
+                if (x - cx) * (x - cx) + (y - cy) * (y - cy) <= radius * radius {
+                    let idx = ((y as u32 * width + x as u32) * 4) as usize;
+                    if idx + 3 < rgba.len() {
+                        rgba[idx] = 245;
+                        rgba[idx + 1] = 158;
+                        rgba[idx + 2] = 11;
+                        rgba[idx + 3] = 255;
+                    }
+                }
+            }
+        }
+    }
+    Some(tauri::image::Image::new_owned(rgba, width, height))
 }
 
 pub fn refresh_tray(app: &AppHandle) {
     let state = app.state::<AppState>();
     if let Some(tray) = app.tray_by_id(TRAY_ID) {
         let _ = tray.set_tooltip(Some(tray_tooltip(state.inner())));
+        let _ = tray.set_icon(tray_icon(app, state.manager.approvals.pending_count()));
         if let Ok(menu) = build_menu(app, state.is_mcp_enabled()) {
             let _ = tray.set_menu(Some(menu));
         }

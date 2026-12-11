@@ -19,7 +19,7 @@ pub use orchestrator::{
     OrchestratorService, MCP_SERVER_NAME,
 };
 pub use settings::{AppSettings, SharedSettings, DEFAULT_MCP_PORT};
-pub use storage::AuditStore;
+pub use storage::{AuditStore, HistoryStore};
 
 use std::sync::Arc;
 use tokio::sync::broadcast;
@@ -35,11 +35,15 @@ pub fn build_core(
     let (events, _rx) = broadcast::channel::<CoreEvent>(1024);
     let approvals = Arc::new(ApprovalQueue::new(events.clone()));
     let audit = Arc::new(AuditStore::new(AuditStore::default_path(), events.clone()));
+    let history = Arc::new(storage::HistoryStore::new(
+        storage::HistoryStore::default_path(),
+    ));
     let shared = settings::shared(settings);
     let manager = Arc::new(TeamManager::new(
         shared.clone(),
         approvals,
         audit,
+        history,
         events.clone(),
     ));
     (manager, shared, events)

@@ -18,7 +18,8 @@ use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::{Arc, Mutex};
+use parking_lot::Mutex;
+use std::sync::Arc;
 use tauri::{Emitter, Manager, State};
 use tauri_plugin_autostart::ManagerExt;
 
@@ -34,27 +35,37 @@ pub struct AppState {
     pub registry: Arc<DelegationRegistry>,
     pub settings: SharedSettings,
     pub mcp: Arc<Mutex<Option<McpRuntime>>>,
+    pub mcp_error: Arc<Mutex<Option<String>>>,
     cleanup_done: Arc<AtomicBool>,
 }
 
 impl AppState {
+    pub fn set_mcp_error(&self, error: Option<String>) {
+        *self.mcp_error.lock() = error;
+    }
+
+    pub fn mcp_error(&self) -> Option<String> {
+        self.mcp_error.lock().clone()
+    }
+}
+
+impl AppState {
     pub fn is_mcp_enabled(&self) -> bool {
-        if let Some(runtime) = self.mcp.lock().unwrap().as_ref() {
+        if let Some(runtime) = self.mcp.lock().as_ref() {
             runtime.is_enabled()
         } else {
-            self.settings.read().unwrap().mcp_enabled
+            self.settings.read().mcp_enabled
         }
     }
 
     pub fn mcp_port(&self) -> u16 {
-        self.settings.read().unwrap().mcp_port
+        self.settings.read().mcp_port
     }
 
     pub fn mcp_url(&self) -> String {
         let port = self
             .mcp
             .lock()
-            .unwrap()
             .as_ref()
             .map(|r| r.port())
             .unwrap_or_else(|| self.mcp_port());
@@ -65,13 +76,13 @@ impl AppState {
     /// durable source; the runtime atomic follows immediately).
     pub fn set_mcp_enabled(&self, enabled: bool) -> Result<AppSettings> {
         let updated = {
-            let mut guard = self.settings.write().unwrap();
+            let mut guard = self.settings.write();
             guard.mcp_enabled = enabled;
             guard.clone()
         };
         updated.validate()?;
         mct_core::settings::save(&updated)?;
-        if let Some(runtime) = self.mcp.lock().unwrap().as_ref() {
+        if let Some(runtime) = self.mcp.lock().as_ref() {
             runtime.set_enabled(enabled);
         }
         self.audit_ui(
@@ -88,7 +99,7 @@ impl AppState {
     }
 
     pub fn current_settings(&self) -> AppSettings {
-        self.settings.read().unwrap().clone()
+        self.settings.read().clone()
     }
 
     pub fn audit_ui(
@@ -119,6 +130,7 @@ impl AppState {
             "url": self.mcp_url(),
             "active_agents": self.manager.active_count(),
             "pending_approvals": self.manager.approvals.pending_count(),
+            "error": self.mcp_error(),
         })
     }
 }
@@ -127,6 +139,7 @@ impl AppState {
 pub struct AppStateDto {
     pub settings: AppSettings,
     pub mcp_enabled: bool,
+    pub mcp_error: Option<String>,
     pub mcp_port: u16,
     pub mcp_url: String,
     pub active_agents: usize,
@@ -185,10 +198,17 @@ fn err<T>(err: anyhow::Error) -> CmdResult<T> {
 // ---------------------------------------------------------------------------
 
 #[tauri::command]
+async fn clear_history(state: State<'_, AppState>) -> CmdResult<()> {
+    state.manager.clear_history();
+    Ok(())
+}
+
+#[tauri::command]
 async fn get_app_state(state: State<'_, AppState>) -> CmdResult<AppStateDto> {
     Ok(AppStateDto {
         settings: state.current_settings(),
         mcp_enabled: state.is_mcp_enabled(),
+        mcp_error: state.mcp_error(),
         mcp_port: state.mcp_port(),
         mcp_url: state.mcp_url(),
         active_agents: state.manager.active_count(),
@@ -440,11 +460,11 @@ async fn save_settings(
     let old_port = state.mcp_port();
     let autostart = settings.autostart;
     {
-        let mut guard = state.settings.write().unwrap();
+        let mut guard = state.settings.write();
         *guard = settings.clone();
     }
     mct_core::settings::save(&settings).map_err(|e| format!("{e:#}"))?;
-    if let Some(runtime) = state.mcp.lock().unwrap().as_ref() {
+    if let Some(runtime) = state.mcp.lock().as_ref() {
         runtime.set_enabled(settings.mcp_enabled);
     }
     // Autostart via the plugin (login item / Run registry key).
@@ -457,7 +477,7 @@ async fn save_settings(
 
     // Port changes require rebinding the MCP listener.
     if settings.mcp_port != old_port {
-        let old_runtime = state.mcp.lock().unwrap().take();
+        let old_runtime = state.mcp.lock().take();
         if let Some(runtime) = old_runtime {
             runtime.shutdown().await;
         }
@@ -471,10 +491,14 @@ async fn save_settings(
         .await
         {
             Ok(runtime) => {
-                *state.mcp.lock().unwrap() = Some(runtime);
+                *state.mcp.lock() = Some(runtime);
+                state.set_mcp_error(None);
             }
             Err(e) => {
-                state.audit_ui("mcp_restart", None, None, false, Some(format!("{e:#}")));
+                let message = format!("{e:#}");
+                state.set_mcp_error(Some(message.clone()));
+                let _ = app.emit(MCP_STATUS_EVENT, state.status_payload());
+                state.audit_ui("mcp_restart", None, None, false, Some(message));
                 return Err(format!(
                     "failed to restart MCP server on port {}: {e:#}",
                     settings.mcp_port
@@ -669,11 +693,19 @@ pub fn run() {
         registry: registry.clone(),
         settings: shared.clone(),
         mcp: Arc::new(Mutex::new(None)),
+        mcp_error: Arc::new(Mutex::new(None)),
         cleanup_done: Arc::new(AtomicBool::new(false)),
     };
     let bridge_state = state.clone();
 
     let app = tauri::Builder::default()
+        .plugin(tauri_plugin_single_instance::init(|app, _args, _cwd| {
+            if let Some(window) = app.get_webview_window("main") {
+                let _ = window.unminimize();
+                let _ = window.show();
+                let _ = window.set_focus();
+            }
+        }))
         .plugin(tauri_plugin_autostart::init(
             tauri_plugin_autostart::MacosLauncher::LaunchAgent,
             Some(vec![]),
@@ -683,6 +715,7 @@ pub fn run() {
         .manage(state)
         .invoke_handler(tauri::generate_handler![
             get_app_state,
+            clear_history,
             set_mcp_enabled,
             list_teams,
             create_team,
@@ -762,7 +795,11 @@ pub fn run() {
                                             let _ = bridge_handle.emit(CORE_EVENT, event);
                                         }
                                     } else {
+                                        let is_approval = event.kind == "approval-updated";
                                         let _ = bridge_handle.emit(CORE_EVENT, event);
+                                        if is_approval {
+                                            tray::refresh_tray(&bridge_handle);
+                                        }
                                     }
                                 }
                                 Err(tokio::sync::broadcast::error::RecvError::Lagged(_)) => {
@@ -815,19 +852,17 @@ pub fn run() {
                 {
                     Ok(runtime) => {
                         tracing::info!(port, url = %runtime.url(), "MCP server listening");
-                        *mcp_state.mcp.lock().unwrap() = Some(runtime);
+                        mcp_state.set_mcp_error(None);
+                        *mcp_state.mcp.lock() = Some(runtime);
                         let _ = mcp_handle.emit(MCP_STATUS_EVENT, mcp_state.status_payload());
                         tray::refresh_tray(&mcp_handle);
                     }
                     Err(err) => {
                         tracing::error!(error = %err, port, "failed to start MCP server");
-                        mcp_state.audit_ui(
-                            "mcp_start",
-                            None,
-                            None,
-                            false,
-                            Some(format!("{err:#}")),
-                        );
+                        let message = format!("{err:#}");
+                        mcp_state.set_mcp_error(Some(message.clone()));
+                        let _ = mcp_handle.emit(MCP_STATUS_EVENT, mcp_state.status_payload());
+                        mcp_state.audit_ui("mcp_start", None, None, false, Some(message));
                     }
                 }
             });
@@ -860,7 +895,7 @@ pub fn run() {
             let handle = app_handle.clone();
             tauri::async_runtime::spawn(async move {
                 state.manager.shutdown_all().await;
-                let runtime = state.mcp.lock().unwrap().take();
+                let runtime = state.mcp.lock().take();
                 if let Some(runtime) = runtime {
                     runtime.shutdown().await;
                 }

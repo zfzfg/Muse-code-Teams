@@ -76,6 +76,7 @@ export interface AgentSnapshot {
   error: string | null;
   result_summary: string | null;
   seq: number;
+  historical: boolean;
   created_at: string;
   updated_at: string;
   finished_at: string | null;
@@ -181,6 +182,7 @@ export interface ModelEntry {
 export interface AppStateDto {
   settings: AppSettings;
   mcp_enabled: boolean;
+  mcp_error: string | null;
   mcp_port: number;
   mcp_url: string;
   active_agents: number;

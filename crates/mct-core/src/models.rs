@@ -199,6 +199,10 @@ pub struct AgentSnapshot {
     /// Monotonic per-agent delta sequence (last applied delta).
     #[serde(default)]
     pub seq: u64,
+    /// True for snapshots reloaded from the persisted history file
+    /// after a restart (no live connection, AP-14).
+    #[serde(default)]
+    pub historical: bool,
     pub created_at: String,
     pub updated_at: String,
     #[serde(default)]

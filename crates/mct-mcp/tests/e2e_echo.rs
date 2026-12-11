@@ -11,6 +11,22 @@ use std::net::SocketAddr;
 use std::sync::Arc;
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 
+fn init_test_history() {
+    static ONCE: std::sync::Once = std::sync::Once::new();
+    ONCE.call_once(|| {
+        let path = std::env::temp_dir().join(format!(
+            "mct-history-test-{}-{}.jsonl",
+            std::process::id(),
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .map(|d| d.as_nanos())
+                .unwrap_or(0)
+        ));
+        let _ = std::fs::remove_file(&path);
+        std::env::set_var("MCT_HISTORY_PATH", &path);
+    });
+}
+
 async fn http_post(addr: SocketAddr, path: &str, payload: &Value) -> (u16, Value) {
     let text = serde_json::to_string(payload).unwrap();
     let request = format!(
@@ -82,6 +98,7 @@ async fn mode_a_external_client_runs_echo_workers_over_mcp() {
         eprintln!("muse binary not found; skipping");
         return;
     }
+    init_test_history();
     let (manager, shared, _events) = build_core(AppSettings::default());
     let registry = Arc::new(mct_core::DelegationRegistry::new());
     let orchestrator = Arc::new(mct_core::OrchestratorService::new(
