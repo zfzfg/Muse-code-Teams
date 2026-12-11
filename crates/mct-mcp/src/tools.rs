@@ -494,6 +494,14 @@ async fn spawn_agent_tool(ctx: &ToolContext, scope: &Scope, args: &Value) -> Res
     request.provider_id = arg_str(args, "provider").map(str::to_string);
     request.reasoning_effort = arg_str(args, "reasoning_effort").map(str::to_string);
     request.permission_mode = parse_permission(args)?;
+    request.no_session_log = arg_bool(args, "no_session_log", false);
+    if request.no_session_log {
+        // Ephemeral hosts cannot take a provider model selection with
+        // a durable profile route; echo runs stay model-less.
+        if arg_str(args, "provider") == Some("echo") {
+            request.model_id = None;
+        }
+    }
 
     let snap = manager.spawn_agent(request).await?;
     if arg_bool(args, "wait", false) {

@@ -116,6 +116,7 @@ pub fn tool_definitions(orchestrator_scope: bool) -> Vec<Value> {
                     "permission_mode": {"type": "string", "enum": ["full-access", "auto", "supervised"]},
                     "wait": {"type": "boolean", "default": false},
                     "timeout_secs": {"type": "integer", "default": 600},
+                    "no_session_log": {"type": "boolean", "default": false, "description": "Run with memory-only sessions (used by echo-provider tests)."},
                 },
                 "required": ["prompt"],
             }),
