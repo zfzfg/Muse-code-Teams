@@ -21,6 +21,11 @@
     "themeDark": "Dunkel",
     "themeLight": "Hell",
     "themeSystem": "System",
+    "stopAllTitle": "Alle Agenten stoppen?",
+    "stopAllMessage_one": "{{count}} laufenden Agenten stoppen? Laufende Aufgaben werden abgebrochen.",
+    "stopAllMessage_other": "{{count}} laufende Agenten stoppen? Laufende Aufgaben werden abgebrochen.",
+    "stopAllConfirm_one": "{{count}} Agenten stoppen",
+    "stopAllConfirm_other": "{{count}} Agenten stoppen",
     "stopAll": "Alle stoppen"
   },
   "status": {
@@ -37,9 +42,12 @@
     "orchestrator": "Orchestrator"
   },
   "permission": {
-    "full-access": "Volle Freiheit",
+    "full-access": "Voller Zugriff",
     "auto": "Automatisch",
-    "supervised": "Überwacht"
+    "supervised": "Überwacht",
+    "supervisedDesc": "Fragt vor jeder nicht freigegebenen Aktion.",
+    "autoDesc": "Muse prüft selbst und fragt nur bei Unklarem.",
+    "fullDesc": "Keine Sandbox, keine Rückfragen. Nur für vertrauenswürdige Workspaces."
   },
   "tree": {
     "teams": "Teams und Agenten",

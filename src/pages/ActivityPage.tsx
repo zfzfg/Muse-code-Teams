@@ -1,6 +1,7 @@
 import { useTranslation } from "react-i18next";
 import { useAppStore } from "../stores/useAppStore";
 import { MiniBadge } from "../components/badges";
+import { TriangleAlert } from "lucide-react";
 
 const SOURCE_KEY: Record<string, string> = {
   external: "activity.sourceExternal",
@@ -65,7 +66,15 @@ export default function ActivityPage() {
                       ) : (
                         <span className="font-semibold text-danger-text dark:text-danger-text">{t("activity.failed")}</span>
                       )}
-                      {entry.message ? (
+                      {entry.message === "full-access" ? (
+                        <span
+                          className="ml-2 inline-flex items-center gap-1 text-xs font-semibold text-danger-text"
+                          title={t("permission.fullDesc")}
+                        >
+                          <TriangleAlert size={14} strokeWidth={1.75} aria-hidden />
+                          {t("permission.full-access")}
+                        </span>
+                      ) : entry.message ? (
                         <span className="ml-2 text-xs text-zinc-500 dark:text-fg-muted">{entry.message}</span>
                       ) : null}
                     </td>

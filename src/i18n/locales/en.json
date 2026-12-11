@@ -21,6 +21,11 @@
     "themeDark": "Dark",
     "themeLight": "Light",
     "themeSystem": "System",
+    "stopAllTitle": "Stop all agents?",
+    "stopAllMessage_one": "Stop {{count}} running agent? Running tasks will be aborted.",
+    "stopAllMessage_other": "Stop {{count}} running agents? Running tasks will be aborted.",
+    "stopAllConfirm_one": "Stop {{count}} agent",
+    "stopAllConfirm_other": "Stop {{count}} agents",
     "stopAll": "Stop all"
   },
   "status": {
@@ -39,7 +44,10 @@
   "permission": {
     "full-access": "Full access",
     "auto": "Auto",
-    "supervised": "Supervised"
+    "supervised": "Supervised",
+    "supervisedDesc": "Asks before every action that is not already approved.",
+    "autoDesc": "Muse reviews actions itself and asks only when unsure.",
+    "fullDesc": "No sandbox, no questions. Only for trusted workspaces."
   },
   "tree": {
     "teams": "Teams and agents",

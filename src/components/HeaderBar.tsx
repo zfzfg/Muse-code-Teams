@@ -3,6 +3,7 @@ import { useTranslation } from "react-i18next";
 import { toast, useAppStore } from "../stores/useAppStore";
 import type { AppLanguage } from "../i18n";
 import { stopAllAgents } from "../lib/tauri";
+import ConfirmDialog from "./ConfirmDialog";
 
 export default function HeaderBar() {
   const { t } = useTranslation();
@@ -22,6 +23,10 @@ export default function HeaderBar() {
   const activeCount = Object.values(agents).filter(
     (a) => a.status === "running" || a.status === "starting",
   ).length;
+  const runningCount = Object.values(agents).filter(
+    (a) => !["completed", "failed", "stopped"].includes(a.status),
+  ).length;
+  const [stopAllOpen, setStopAllOpen] = useState(false);
   const pendingCount = pending.approvals.length + pending.user_inputs.length;
   // One-shot bump when the open-approval count rises (AP-08) — motion
   // tied to the event, never a permanent pulse.
@@ -131,24 +136,15 @@ export default function HeaderBar() {
           {t("header.approvalsOpen", { count: pendingCount })}
         </button>
 
-        <button
-          type="button"
-          onClick={() => {
-            void stopAllAgents()
-              .then(() => loadAll())
-              .catch((err) =>
-                toast.error(
-                  t("errors.actionFailed", {
-                    action: t("errors.stopAll"),
-                    message: err instanceof Error ? err.message : String(err),
-                  }),
-                ),
-              );
-          }}
-          className="rounded-full bg-zinc-100 px-2.5 py-1 text-xs font-medium hover:bg-red-100 hover:text-danger-text dark:bg-zinc-800 dark:hover:bg-red-950 dark:hover:text-red-300"
-        >
-          {t("header.stopAll")}
-        </button>
+        {runningCount > 0 ? (
+          <button
+            type="button"
+            onClick={() => setStopAllOpen(true)}
+            className="rounded-full bg-zinc-100 px-2.5 py-1 text-xs font-medium hover:bg-red-100 hover:text-danger-text dark:bg-zinc-800 dark:hover:bg-red-950 dark:hover:text-red-300"
+          >
+            {t("header.stopAll")}
+          </button>
+        ) : null}
       </div>
 
       <div className="flex items-center gap-2">
@@ -183,6 +179,25 @@ export default function HeaderBar() {
         </div>
 
       </div>
+      <ConfirmDialog
+        open={stopAllOpen}
+        title={t("header.stopAllTitle")}
+        message={t("header.stopAllMessage", { count: runningCount })}
+        confirmLabel={t("header.stopAllConfirm", { count: runningCount })}
+        onClose={() => setStopAllOpen(false)}
+        onConfirm={() => {
+          void stopAllAgents()
+            .then(() => loadAll())
+            .catch((err) =>
+              toast.error(
+                t("errors.actionFailed", {
+                  action: t("errors.stopAll"),
+                  message: err instanceof Error ? err.message : String(err),
+                }),
+              ),
+            );
+        }}
+      />
     </header>
   );
 }

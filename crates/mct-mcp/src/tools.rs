@@ -171,6 +171,15 @@ pub async fn dispatch_tool(
     let outcome: Result<Value> = execute(ctx, scope, name, args).await;
     match outcome {
         Ok(value) => {
+            // Flag full-access spawns in the activity log (AP-09).
+            let flag_message =
+                if matches!(name, "mct_spawn_agent" | "mct_delegate_orchestration")
+                    && arg_str(args, "permission_mode") == Some("full-access")
+                {
+                    Some("full-access".to_string())
+                } else {
+                    None
+                };
             audit(
                 ctx,
                 scope,
@@ -185,7 +194,7 @@ pub async fn dispatch_tool(
                     .and_then(Value::as_str)
                     .map(str::to_string),
                 true,
-                None,
+                flag_message,
             );
             Ok(crate::protocol::tool_ok(&value))
         }

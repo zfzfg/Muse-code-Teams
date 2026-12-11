@@ -3,9 +3,64 @@ import { useTranslation } from "react-i18next";
 import { useAppStore } from "../stores/useAppStore";
 import { delegateOrchestrationUi, spawnAgentUi } from "../lib/tauri";
 import type { PermissionMode } from "../types/api";
+import { TriangleAlert } from "lucide-react";
 
 const EFFORTS = ["none", "minimal", "low", "medium", "high", "xhigh", "max", "ultra"] as const;
-const PERMISSIONS: PermissionMode[] = ["full-access", "auto", "supervised"];
+const PERMISSIONS: PermissionMode[] = ["supervised", "auto", "full-access"];
+
+export function PermissionRadio({
+  value,
+  onChange,
+  name,
+}: {
+  value: PermissionMode;
+  onChange: (mode: PermissionMode) => void;
+  name: string;
+}) {
+  const { t } = useTranslation();
+  return (
+    <fieldset>
+      <legend className="text-xs font-semibold text-fg-muted">{t("spawn.permission")}</legend>
+      <div className="mt-1.5 space-y-1.5">
+        {PERMISSIONS.map((option) => {
+          const isFull = option === "full-access";
+          return (
+            <label
+              key={option}
+              className={`flex cursor-pointer items-start gap-2 rounded-md border px-2.5 py-1.5 text-sm ${
+                value === option
+                  ? "border-accent bg-accent/10"
+                  : "border-zinc-300 hover:bg-zinc-50 dark:border-zinc-700 dark:hover:bg-zinc-800/60"
+              }`}
+            >
+              <input
+                type="radio"
+                name={name}
+                value={option}
+                checked={value === option}
+                onChange={() => onChange(option)}
+                className="mt-0.5"
+              />
+              <span className="min-w-0">
+                <span
+                  className={`flex items-center gap-1.5 font-medium ${
+                    isFull ? "font-semibold text-danger-text" : ""
+                  }`}
+                >
+                  {t(`permission.${option}`)}
+                  {isFull ? (
+                    <TriangleAlert size={16} strokeWidth={1.75} className="shrink-0" aria-hidden />
+                  ) : null}
+                </span>
+                <span className="block text-xs text-fg-muted">{t(`permission.${option}Desc` as "permission.supervisedDesc")}</span>
+              </span>
+            </label>
+          );
+        })}
+      </div>
+    </fieldset>
+  );
+}
 
 const inputCls =
   "w-full rounded-md border border-zinc-300 bg-white px-2.5 py-1.5 text-sm focus:border-accent dark:border-zinc-700 dark:bg-zinc-900";
@@ -168,20 +223,8 @@ export function SpawnAgentForm() {
             ))}
           </select>
         </div>
-        <div>
-          <label className={labelCls} htmlFor="spawn-permission">{t("spawn.permission")}</label>
-          <select
-            id="spawn-permission"
-            value={permission}
-            onChange={(e) => setPermission(e.target.value as PermissionMode)}
-            className={inputCls}
-          >
-            {PERMISSIONS.map((option) => (
-              <option key={option} value={option}>{t(`permission.${option}`)}</option>
-            ))}
-          </select>
-        </div>
       </div>
+      <PermissionRadio value={permission} onChange={setPermission} name="spawn-permission" />
       {error ? (
         <p className="rounded bg-red-50 px-2 py-1.5 text-xs text-danger-text dark:bg-red-950/60 dark:text-danger-text" role="alert">
           {error}
@@ -296,20 +339,8 @@ export function DelegateForm() {
           </select>
         </div>
       </div>
+      <PermissionRadio value={permission} onChange={setPermission} name="delegate-permission" />
       <div className="grid grid-cols-2 gap-2">
-        <div>
-          <label className={labelCls} htmlFor="delegate-permission">{t("spawn.permission")}</label>
-          <select
-            id="delegate-permission"
-            value={permission}
-            onChange={(e) => setPermission(e.target.value as PermissionMode)}
-            className={inputCls}
-          >
-            {PERMISSIONS.map((option) => (
-              <option key={option} value={option}>{t(`permission.${option}`)}</option>
-            ))}
-          </select>
-        </div>
         <div>
           <label className={labelCls} htmlFor="delegate-workers">{t("spawn.maxWorkers")}</label>
           <input

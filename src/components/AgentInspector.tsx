@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { useAppStore } from "../stores/useAppStore";
+import { toast, useAppStore } from "../stores/useAppStore";
+import { TriangleAlert } from "lucide-react";
 import { steerAgent, stopAgent } from "../lib/tauri";
 import { MiniBadge, StatusPill } from "./badges";
 
@@ -62,6 +63,7 @@ export default function AgentInspector() {
     try {
       await stopAgent(agent.agent_id);
       await loadAll();
+      toast.success(t("common.stopped"));
     } catch (err) {
       setActionError(err instanceof Error ? err.message : String(err));
     }
@@ -103,7 +105,16 @@ export default function AgentInspector() {
           </div>
           <div>
             <dt className="text-xs uppercase tracking-wide text-fg-muted">{t("inspector.permission")}</dt>
-            <dd>{t(`permission.${agent.permission_mode}`)}</dd>
+            <dd className="flex items-center gap-1.5">
+              <span className={agent.permission_mode === "full-access" ? "font-semibold text-danger-text" : ""}>
+                {t(`permission.${agent.permission_mode}`)}
+              </span>
+              {agent.permission_mode === "full-access" ? (
+                <span title={t("permission.fullDesc")} className="text-danger-text">
+                  <TriangleAlert size={14} strokeWidth={1.75} aria-label={t("permission.full-access")} />
+                </span>
+              ) : null}
+            </dd>
           </div>
           <div className="md:col-span-2">
             <dt className="text-xs uppercase tracking-wide text-fg-muted">{t("inspector.workspace")}</dt>

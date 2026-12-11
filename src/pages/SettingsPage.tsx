@@ -3,6 +3,7 @@ import { useTranslation } from "react-i18next";
 import { useAppStore } from "../stores/useAppStore";
 import { testMusePath } from "../lib/tauri";
 import type { AppSettings, PermissionMode } from "../types/api";
+import { TriangleAlert } from "lucide-react";
 
 const PERMISSIONS: PermissionMode[] = ["full-access", "auto", "supervised"];
 
@@ -167,6 +168,12 @@ export default function SettingsPage() {
                   <option key={option} value={option}>{t(`permission.${option}`)}</option>
                 ))}
               </select>
+              {draft.default_permission_mode === "full-access" ? (
+                <p className="mt-1.5 flex items-start gap-1.5 text-xs font-medium text-danger-text" role="alert">
+                  <TriangleAlert size={14} strokeWidth={1.75} className="mt-0.5 shrink-0" aria-hidden />
+                  {t("permission.fullDesc")}
+                </p>
+              ) : null}
             </div>
             <div>
               <label className={labelCls} htmlFor="setting-max-agents">{t("settings.maxAgents")}</label>

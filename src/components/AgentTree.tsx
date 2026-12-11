@@ -6,6 +6,7 @@ import type { AgentRole, AgentStatus, PermissionMode } from "../types/api";
 import { stopAgent } from "../lib/tauri";
 import { MiniBadge, shortId, STATUS_DOT } from "./badges";
 import ConfirmDialog from "./ConfirmDialog";
+import { TriangleAlert } from "lucide-react";
 
 interface AgentMeta {
   agent_id: string;
@@ -108,6 +109,11 @@ function AgentRow({
           </span>
           <span className="truncate font-medium">{agent.model_id ?? shortId(agent.agent_id)}</span>
           {agent.reasoning_effort ? <MiniBadge>{agent.reasoning_effort}</MiniBadge> : null}
+          {agent.permission_mode === "full-access" ? (
+            <span title={t("permission.fullDesc")} className="shrink-0 text-danger-text">
+              <TriangleAlert size={14} strokeWidth={1.75} aria-label={t("permission.full-access")} />
+            </span>
+          ) : null}
           <span className="truncate text-xs text-zinc-500 dark:text-fg-muted">{t(`status.${agent.status}`)}</span>
         </button>
         {agent.status === "waiting_approval" || agent.status === "waiting_input" ? (
@@ -126,7 +132,10 @@ function AgentRow({
             aria-label={`${t("tree.stop")} ${shortId(agent.agent_id)}`}
             onClick={() =>
               void stopAgent(agent.agent_id)
-                .then(() => loadAll())
+                .then(() => {
+                  void loadAll();
+                  toast.success(t("common.stopped"));
+                })
                 .catch((err) =>
                   toast.error(
                     t("errors.actionFailed", {
