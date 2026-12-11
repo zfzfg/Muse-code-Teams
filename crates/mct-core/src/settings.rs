@@ -50,7 +50,7 @@ fn default_language() -> String {
     "de".to_string()
 }
 fn default_theme() -> String {
-    "dark".to_string()
+    "system".to_string()
 }
 
 impl Default for AppSettings {
@@ -84,8 +84,8 @@ impl AppSettings {
             self.language
         );
         anyhow::ensure!(
-            self.theme == "dark" || self.theme == "light",
-            "theme must be 'dark' or 'light' (got '{}')",
+            self.theme == "dark" || self.theme == "light" || self.theme == "system",
+            "theme must be 'dark', 'light' or 'system' (got '{}')",
             self.theme
         );
         anyhow::ensure!(

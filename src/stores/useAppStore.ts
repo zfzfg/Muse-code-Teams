@@ -65,7 +65,7 @@ interface AppStore {
   pushToast: (toast: Omit<ToastItem, "id">) => void;
   dismissToast: (id: number) => void;
   toggleMcp: () => Promise<void>;
-  setTheme: (theme: "dark" | "light") => Promise<void>;
+  setTheme: (theme: "dark" | "light" | "system") => Promise<void>;
   setUiLanguage: (lang: AppLanguage) => Promise<void>;
   saveSettings: (settings: AppSettings) => Promise<AppSettings>;
 }
@@ -76,8 +76,37 @@ export function capTail(text: string, maxChars: number): string {
   return text.slice(text.length - maxChars);
 }
 
+export type ThemeSetting = "dark" | "light" | "system";
+
+let systemThemeWatching = false;
+
+export function resolveTheme(theme: string): "dark" | "light" {
+  if (theme === "light") return "light";
+  if (theme === "dark") return "dark";
+  // "system" (and any legacy/unknown value) follows the OS setting.
+  return typeof window !== "undefined" &&
+    window.matchMedia?.("(prefers-color-scheme: dark)").matches
+    ? "dark"
+    : "light";
+}
+
 function applyTheme(theme: string) {
-  document.documentElement.classList.toggle("dark", theme !== "light");
+  document.documentElement.classList.toggle("dark", resolveTheme(theme) === "dark");
+  try {
+    window.localStorage.setItem("mct-theme", theme);
+  } catch {
+    // storage may be unavailable in restricted webviews
+  }
+  if (!systemThemeWatching && typeof window !== "undefined") {
+    systemThemeWatching = true;
+    const mq = window.matchMedia?.("(prefers-color-scheme: dark)");
+    mq?.addEventListener?.("change", () => {
+      const current = useAppStore.getState().settings?.theme;
+      if (!current || current === "system") {
+        document.documentElement.classList.toggle("dark", mq.matches);
+      }
+    });
+  }
 }
 
 export const useAppStore = create<AppStore>((set, get) => ({

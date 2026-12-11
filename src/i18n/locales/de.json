@@ -20,6 +20,7 @@
     "language": "Sprache",
     "themeDark": "Dunkel",
     "themeLight": "Hell",
+    "themeSystem": "System",
     "stopAll": "Alle stoppen"
   },
   "status": {

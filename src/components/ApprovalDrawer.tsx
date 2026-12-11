@@ -35,13 +35,13 @@ function ApprovalCard({ item }: { item: ApprovalItem }) {
   };
 
   return (
-    <article className="rounded-lg border border-amber-300 bg-amber-50 p-3 dark:border-amber-800 dark:bg-amber-950/50">
+    <article className="rounded-lg border border-attention/60 bg-attention/10 p-3">
       <div className="flex items-center justify-between gap-2">
         <h3 className="text-sm font-bold">
           {t("approvals.toolCall")}
           {item.tool_name ? <span className="ml-2 font-mono text-xs font-semibold">{item.tool_name}</span> : null}
         </h3>
-        <span className="font-mono text-[11px] text-zinc-500 dark:text-zinc-400">{item.id.slice(0, 8)}…</span>
+        <span className="font-mono text-xs text-zinc-500 dark:text-fg-muted">{item.id.slice(0, 8)}…</span>
       </div>
       {item.subject_summary ? (
         <p className="mt-1.5 whitespace-pre-wrap break-words font-mono text-xs leading-relaxed">{item.subject_summary}</p>
@@ -58,11 +58,11 @@ function ApprovalCard({ item }: { item: ApprovalItem }) {
           value={feedback}
           onChange={(e) => setFeedback(e.target.value)}
           placeholder={t("approvals.feedbackPlaceholder")}
-          className="w-full rounded-md border border-zinc-300 bg-white px-2.5 py-1.5 text-sm outline-none focus:border-sky-500 dark:border-zinc-700 dark:bg-zinc-900"
+          className="w-full rounded-md border border-zinc-300 bg-white px-2.5 py-1.5 text-sm outline-none focus:border-accent dark:border-zinc-700 dark:bg-zinc-900"
         />
       </label>
       {error ? (
-        <p className="mt-2 text-sm text-red-600 dark:text-red-400" role="alert">{error}</p>
+        <p className="mt-2 text-sm text-danger-text dark:text-danger-text" role="alert">{error}</p>
       ) : null}
       <div className="mt-2.5 flex flex-wrap gap-2">
         {item.choices.map((choice) => {
@@ -74,7 +74,7 @@ function ApprovalCard({ item }: { item: ApprovalItem }) {
               disabled={busy}
               onClick={() => void decide(choice.choice_id, allow)}
               className={`rounded-md px-3 py-1.5 text-sm font-medium text-white disabled:opacity-50 ${
-                allow ? "bg-emerald-600 hover:bg-emerald-500" : "bg-red-600 hover:bg-red-500"
+                allow ? "bg-accent hover:bg-accent/90" : "bg-danger hover:bg-danger/90"
               }`}
             >
               {choice.label || choice.choice_id}
@@ -137,7 +137,7 @@ function UserInputCard({ itemId, agentId, questions }: { itemId: string; agentId
   };
 
   return (
-    <article className="rounded-lg border border-sky-300 bg-sky-50 p-3 dark:border-sky-800 dark:bg-sky-950/50">
+    <article className="rounded-lg border border-border bg-zinc-50 p-3 dark:bg-zinc-900">
       <h3 className="text-sm font-bold">
         {t("approvals.title")}
         <span className="ml-2 font-mono text-xs font-semibold">{agentId.slice(0, 8)}…</span>
@@ -189,27 +189,27 @@ function UserInputCard({ itemId, agentId, questions }: { itemId: string; agentId
                 value={current?.freeText ?? ""}
                 onChange={(e) => setAnswer(question.id, { freeText: e.target.value })}
                 placeholder={t("approvals.freeTextPlaceholder")}
-                className="mt-1.5 w-full rounded-md border border-zinc-300 bg-white px-2.5 py-1.5 text-sm outline-none focus:border-sky-500 dark:border-zinc-700 dark:bg-zinc-900"
+                className="mt-1.5 w-full rounded-md border border-zinc-300 bg-white px-2.5 py-1.5 text-sm outline-none focus:border-accent dark:border-zinc-700 dark:bg-zinc-900"
               />
               <input
                 type="text"
                 value={current?.note ?? ""}
                 onChange={(e) => setAnswer(question.id, { note: e.target.value })}
                 placeholder={t("approvals.notePlaceholder")}
-                className="mt-1.5 w-full rounded-md border border-zinc-300 bg-white px-2.5 py-1.5 text-sm outline-none focus:border-sky-500 dark:border-zinc-700 dark:bg-zinc-900"
+                className="mt-1.5 w-full rounded-md border border-zinc-300 bg-white px-2.5 py-1.5 text-sm outline-none focus:border-accent dark:border-zinc-700 dark:bg-zinc-900"
               />
             </fieldset>
           );
         })}
       </div>
       {error ? (
-        <p className="mt-2 text-sm text-red-600 dark:text-red-400" role="alert">{error}</p>
+        <p className="mt-2 text-sm text-danger-text dark:text-danger-text" role="alert">{error}</p>
       ) : null}
       <button
         type="button"
         disabled={busy}
         onClick={() => void submit()}
-        className="mt-2.5 rounded-md bg-sky-600 px-3 py-1.5 text-sm font-medium text-white hover:bg-sky-500 disabled:opacity-50"
+        className="mt-2.5 rounded-md bg-accent px-3 py-1.5 text-sm font-medium text-white hover:bg-accent/90 disabled:opacity-50"
       >
         {t("approvals.submitAnswers")}
       </button>
@@ -238,7 +238,7 @@ export default function ApprovalDrawer() {
         <div className="flex items-center justify-between border-b border-zinc-200 px-4 py-3 dark:border-zinc-800">
           <h2 className="text-base font-bold">
             {t("approvals.title")}
-            {count > 0 ? <span className="ml-2 rounded-full bg-amber-500 px-2 py-0.5 text-xs font-bold text-white">{count}</span> : null}
+            {count > 0 ? <span className="ml-2 rounded-full bg-attention px-2 py-0.5 text-xs font-bold text-attention-fg">{count}</span> : null}
           </h2>
           <button
             type="button"
@@ -251,7 +251,7 @@ export default function ApprovalDrawer() {
         </div>
         <div className="space-y-3 p-3">
           {count === 0 ? (
-            <p className="py-8 text-center text-sm text-zinc-500 dark:text-zinc-400">{t("approvals.empty")}</p>
+            <p className="py-8 text-center text-sm text-zinc-500 dark:text-fg-muted">{t("approvals.empty")}</p>
           ) : null}
           {pending.approvals.map((item) => (
             <ApprovalCard key={item.id} item={item} />

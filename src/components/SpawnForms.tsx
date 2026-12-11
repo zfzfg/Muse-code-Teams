@@ -8,8 +8,8 @@ const EFFORTS = ["none", "minimal", "low", "medium", "high", "xhigh", "max", "ul
 const PERMISSIONS: PermissionMode[] = ["full-access", "auto", "supervised"];
 
 const inputCls =
-  "w-full rounded-md border border-zinc-300 bg-white px-2.5 py-1.5 text-sm outline-none focus:border-sky-500 dark:border-zinc-700 dark:bg-zinc-900";
-const labelCls = "block text-xs font-semibold uppercase tracking-wide text-zinc-400";
+  "w-full rounded-md border border-zinc-300 bg-white px-2.5 py-1.5 text-sm outline-none focus:border-accent dark:border-zinc-700 dark:bg-zinc-900";
+const labelCls = "block text-xs font-semibold uppercase tracking-wide text-fg-muted";
 
 function ModelSelect({
   value,
@@ -118,7 +118,7 @@ export function SpawnAgentForm() {
         void submit();
       }}
     >
-      <h3 className="text-xs font-bold uppercase tracking-wider text-zinc-500 dark:text-zinc-400">
+      <h3 className="text-xs font-bold uppercase tracking-wider text-zinc-500 dark:text-fg-muted">
         {t("spawn.title")}
       </h3>
       <div>
@@ -183,14 +183,14 @@ export function SpawnAgentForm() {
         </div>
       </div>
       {error ? (
-        <p className="rounded bg-red-50 px-2 py-1.5 text-xs text-red-700 dark:bg-red-950/60 dark:text-red-300" role="alert">
+        <p className="rounded bg-red-50 px-2 py-1.5 text-xs text-danger-text dark:bg-red-950/60 dark:text-danger-text" role="alert">
           {error}
         </p>
       ) : null}
       <button
         type="submit"
         disabled={busy || !prompt.trim()}
-        className="w-full rounded-md bg-sky-600 px-3 py-2 text-sm font-medium text-white hover:bg-sky-500 disabled:opacity-50"
+        className="w-full rounded-md bg-accent px-3 py-2 text-sm font-medium text-white hover:bg-accent/90 disabled:opacity-50"
       >
         {busy ? t("spawn.starting") : t("spawn.startAgent")}
       </button>
@@ -256,7 +256,7 @@ export function DelegateForm() {
         void submit();
       }}
     >
-      <h3 className="text-xs font-bold uppercase tracking-wider text-zinc-500 dark:text-zinc-400">
+      <h3 className="text-xs font-bold uppercase tracking-wider text-zinc-500 dark:text-fg-muted">
         {t("spawn.delegateTitle")}
       </h3>
       <div>
@@ -324,14 +324,14 @@ export function DelegateForm() {
         </div>
       </div>
       {error ? (
-        <p className="rounded bg-red-50 px-2 py-1.5 text-xs text-red-700 dark:bg-red-950/60 dark:text-red-300" role="alert">
+        <p className="rounded bg-red-50 px-2 py-1.5 text-xs text-danger-text dark:bg-red-950/60 dark:text-danger-text" role="alert">
           {error}
         </p>
       ) : null}
       <button
         type="submit"
         disabled={busy || !goal.trim()}
-        className="w-full rounded-md bg-violet-600 px-3 py-2 text-sm font-medium text-white hover:bg-violet-500 disabled:opacity-50"
+        className="w-full rounded-md bg-accent px-3 py-2 text-sm font-medium text-white hover:bg-accent/90 disabled:opacity-50"
       >
         {busy ? t("spawn.starting") : t("spawn.startDelegation")}
       </button>

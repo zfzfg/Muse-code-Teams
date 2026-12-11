@@ -52,7 +52,7 @@ const demoSettings: AppSettings = {
   default_permission_mode: "supervised",
   max_concurrent_agents: 8,
   language: "de",
-  theme: "dark",
+  theme: "system",
   autostart: false,
   minimize_to_tray: true,
 };

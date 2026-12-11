@@ -29,12 +29,12 @@ export default function ActivityPage() {
         </div>
 
         {audit.length === 0 ? (
-          <p className="py-10 text-center text-sm text-zinc-500 dark:text-zinc-400">{t("activity.empty")}</p>
+          <p className="py-10 text-center text-sm text-zinc-500 dark:text-fg-muted">{t("activity.empty")}</p>
         ) : (
           <div className="overflow-x-auto rounded-lg border border-zinc-200 bg-white dark:border-zinc-800 dark:bg-zinc-900">
             <table className="w-full text-left text-sm">
               <thead>
-                <tr className="border-b border-zinc-200 text-xs uppercase tracking-wide text-zinc-400 dark:border-zinc-800">
+                <tr className="border-b border-zinc-200 text-xs uppercase tracking-wide text-fg-muted dark:border-zinc-800">
                   <th className="px-3 py-2 font-semibold">{t("activity.time")}</th>
                   <th className="px-3 py-2 font-semibold">{t("activity.source")}</th>
                   <th className="px-3 py-2 font-semibold">{t("activity.tool")}</th>
@@ -53,7 +53,7 @@ export default function ActivityPage() {
                       <MiniBadge>{t(SOURCE_KEY[entry.source] ?? entry.source)}</MiniBadge>
                     </td>
                     <td className="px-3 py-2 font-mono text-xs font-semibold">{entry.tool}</td>
-                    <td className="px-3 py-2 font-mono text-xs text-zinc-500 dark:text-zinc-400">
+                    <td className="px-3 py-2 font-mono text-xs text-zinc-500 dark:text-fg-muted">
                       {entry.agent_id ? entry.agent_id.slice(0, 8) : "—"}
                     </td>
                     <td className="whitespace-nowrap px-3 py-2 text-xs">
@@ -61,12 +61,12 @@ export default function ActivityPage() {
                     </td>
                     <td className="px-3 py-2">
                       {entry.success ? (
-                        <span className="font-semibold text-emerald-600 dark:text-emerald-400">{t("activity.ok")}</span>
+                        <span className="font-semibold text-live dark:text-live">{t("activity.ok")}</span>
                       ) : (
-                        <span className="font-semibold text-red-600 dark:text-red-400">{t("activity.failed")}</span>
+                        <span className="font-semibold text-danger-text dark:text-danger-text">{t("activity.failed")}</span>
                       )}
                       {entry.message ? (
-                        <span className="ml-2 text-xs text-zinc-500 dark:text-zinc-400">{entry.message}</span>
+                        <span className="ml-2 text-xs text-zinc-500 dark:text-fg-muted">{entry.message}</span>
                       ) : null}
                     </td>
                   </tr>

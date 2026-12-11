@@ -28,7 +28,7 @@ export default function AgentInspector() {
 
   if (!agent) {
     return (
-      <div className="flex flex-1 items-center justify-center p-8 text-center text-sm text-zinc-500 dark:text-zinc-400">
+      <div className="flex flex-1 items-center justify-center p-8 text-center text-sm text-zinc-500 dark:text-fg-muted">
         {t("inspector.selectAgent")}
       </div>
     );
@@ -77,12 +77,12 @@ export default function AgentInspector() {
             {t(`role.${agent.role}`)}
           </span>
           <StatusPill status={agent.status} />
-          <span className="font-mono text-xs text-zinc-400">{agent.session_id}</span>
+          <span className="font-mono text-xs text-fg-muted">{agent.session_id}</span>
           {!isTerminal ? (
             <button
               type="button"
               onClick={() => void handleStop()}
-              className="ml-auto rounded-md bg-red-600 px-3 py-1.5 text-sm font-medium text-white hover:bg-red-500"
+              className="ml-auto rounded-md bg-danger px-3 py-1.5 text-sm font-medium text-white hover:bg-danger/90"
             >
               {t("inspector.stopAgent")}
             </button>
@@ -91,33 +91,33 @@ export default function AgentInspector() {
 
         <dl className="mt-3 grid grid-cols-2 gap-x-6 gap-y-2 text-sm md:grid-cols-3">
           <div>
-            <dt className="text-xs uppercase tracking-wide text-zinc-400">{t("inspector.model")}</dt>
+            <dt className="text-xs uppercase tracking-wide text-fg-muted">{t("inspector.model")}</dt>
             <dd className="flex items-center gap-1.5">
               <span className="font-medium">{agent.model_id ?? "—"}</span>
               {agent.provider_id ? <MiniBadge>{agent.provider_id}</MiniBadge> : null}
             </dd>
           </div>
           <div>
-            <dt className="text-xs uppercase tracking-wide text-zinc-400">{t("inspector.effort")}</dt>
+            <dt className="text-xs uppercase tracking-wide text-fg-muted">{t("inspector.effort")}</dt>
             <dd>{agent.reasoning_effort ?? "—"}</dd>
           </div>
           <div>
-            <dt className="text-xs uppercase tracking-wide text-zinc-400">{t("inspector.permission")}</dt>
+            <dt className="text-xs uppercase tracking-wide text-fg-muted">{t("inspector.permission")}</dt>
             <dd>{t(`permission.${agent.permission_mode}`)}</dd>
           </div>
           <div className="md:col-span-2">
-            <dt className="text-xs uppercase tracking-wide text-zinc-400">{t("inspector.workspace")}</dt>
+            <dt className="text-xs uppercase tracking-wide text-fg-muted">{t("inspector.workspace")}</dt>
             <dd className="truncate font-mono text-xs" title={agent.workspace}>{agent.workspace}</dd>
           </div>
           <div>
-            <dt className="text-xs uppercase tracking-wide text-zinc-400">{t("inspector.created")}</dt>
+            <dt className="text-xs uppercase tracking-wide text-fg-muted">{t("inspector.created")}</dt>
             <dd className="text-xs">{new Date(agent.created_at).toLocaleString()}</dd>
           </div>
         </dl>
 
         <div className="mt-3 grid gap-3 md:grid-cols-2">
           <div>
-            <div className="mb-1 flex items-center justify-between text-xs text-zinc-500 dark:text-zinc-400">
+            <div className="mb-1 flex items-center justify-between text-xs text-zinc-500 dark:text-fg-muted">
               <span className="font-semibold uppercase tracking-wide">{t("inspector.context")}</span>
               <span>
                 {formatNumber(agent.context_used)} / {formatNumber(agent.context_window)}
@@ -134,8 +134,8 @@ export default function AgentInspector() {
               <div
                 className={`h-full rounded-full transition-all ${
                   contextPct !== null && contextPct > 80
-                    ? "bg-amber-500"
-                    : "bg-sky-500"
+                    ? "bg-danger"
+                    : "bg-accent"
                 }`}
                 style={{ width: `${contextPct ?? 0}%` }}
               />
@@ -143,22 +143,22 @@ export default function AgentInspector() {
           </div>
           <div className="flex items-end gap-4 text-sm">
             <span>
-              <span className="text-xs uppercase tracking-wide text-zinc-400">{t("inspector.inputTokens")}: </span>
+              <span className="text-xs uppercase tracking-wide text-fg-muted">{t("inspector.inputTokens")}: </span>
               {formatNumber(agent.input_tokens)}
             </span>
             <span>
-              <span className="text-xs uppercase tracking-wide text-zinc-400">{t("inspector.outputTokens")}: </span>
+              <span className="text-xs uppercase tracking-wide text-fg-muted">{t("inspector.outputTokens")}: </span>
               {formatNumber(agent.output_tokens)}
             </span>
             <span>
-              <span className="text-xs uppercase tracking-wide text-zinc-400">{t("inspector.totalTokens")}: </span>
+              <span className="text-xs uppercase tracking-wide text-fg-muted">{t("inspector.totalTokens")}: </span>
               {formatNumber(agent.total_tokens)}
             </span>
           </div>
         </div>
 
         <details className="mt-3 text-sm">
-          <summary className="cursor-pointer text-xs font-semibold uppercase tracking-wide text-zinc-400">
+          <summary className="cursor-pointer text-xs font-semibold uppercase tracking-wide text-fg-muted">
             {t("inspector.prompt")}
           </summary>
           <p className="mt-1 whitespace-pre-wrap rounded bg-zinc-50 p-2 text-sm dark:bg-zinc-900">{agent.prompt}</p>
@@ -185,19 +185,19 @@ export default function AgentInspector() {
               type="button"
               onClick={() => setReasoningOpen((v) => !v)}
               aria-expanded={reasoningOpen}
-              className="text-xs font-semibold uppercase tracking-wide text-zinc-400 hover:text-zinc-600 dark:hover:text-zinc-300"
+              className="text-xs font-semibold uppercase tracking-wide text-fg-muted hover:text-zinc-600 dark:hover:text-zinc-300"
             >
               {reasoningOpen ? "▾" : "▸"} {t("inspector.reasoning")}
             </button>
             {reasoningOpen ? (
-              <pre className="mt-1 whitespace-pre-wrap rounded-md bg-violet-50 p-3 font-mono text-xs leading-relaxed text-violet-900 dark:bg-violet-950/40 dark:text-violet-200">
+              <pre className="mt-1 whitespace-pre-wrap rounded-md bg-reasoning-bg p-3 font-mono text-xs leading-relaxed text-reasoning">
                 {agent.reasoning}
               </pre>
             ) : null}
           </div>
         ) : null}
 
-        <h3 className="mb-1 text-xs font-semibold uppercase tracking-wide text-zinc-400">
+        <h3 className="mb-1 text-xs font-semibold uppercase tracking-wide text-fg-muted">
           {t("inspector.output")}
         </h3>
         <pre
@@ -207,11 +207,11 @@ export default function AgentInspector() {
           {agent.output || "—"}
         </pre>
 
-        <h3 className="mb-1 mt-4 text-xs font-semibold uppercase tracking-wide text-zinc-400">
+        <h3 className="mb-1 mt-4 text-xs font-semibold uppercase tracking-wide text-fg-muted">
           {t("inspector.toolCalls")}
         </h3>
         {agent.tool_calls.length === 0 ? (
-          <p className="text-sm text-zinc-500 dark:text-zinc-400">{t("inspector.noToolCalls")}</p>
+          <p className="text-sm text-zinc-500 dark:text-fg-muted">{t("inspector.noToolCalls")}</p>
         ) : (
           <ul className="space-y-1.5">
             {agent.tool_calls.map((tool) => (
@@ -221,7 +221,7 @@ export default function AgentInspector() {
               >
                 <span className="font-mono text-xs font-semibold">{tool.name ?? "tool"}</span>
                 {tool.status ? <MiniBadge>{tool.status}</MiniBadge> : null}
-                {tool.summary ? <span className="truncate text-xs text-zinc-500 dark:text-zinc-400">{tool.summary}</span> : null}
+                {tool.summary ? <span className="truncate text-xs text-zinc-500 dark:text-fg-muted">{tool.summary}</span> : null}
               </li>
             ))}
           </ul>
@@ -230,7 +230,7 @@ export default function AgentInspector() {
 
       <div className="border-t border-zinc-200 px-4 py-3 dark:border-zinc-800">
         {actionError ? (
-          <p className="mb-2 rounded bg-red-50 px-2.5 py-1.5 text-sm text-red-700 dark:bg-red-950/60 dark:text-red-300" role="alert">
+          <p className="mb-2 rounded bg-red-50 px-2.5 py-1.5 text-sm text-danger-text dark:bg-red-950/60 dark:text-danger-text" role="alert">
             {actionError}
           </p>
         ) : null}
@@ -245,18 +245,18 @@ export default function AgentInspector() {
               if (e.key === "Enter") void handleSteer();
             }}
             placeholder={t("inspector.steerPlaceholder")}
-            className="min-w-0 flex-1 rounded-md border border-zinc-300 bg-white px-3 py-2 text-sm outline-none focus:border-sky-500 dark:border-zinc-700 dark:bg-zinc-900"
+            className="min-w-0 flex-1 rounded-md border border-zinc-300 bg-white px-3 py-2 text-sm outline-none focus:border-accent dark:border-zinc-700 dark:bg-zinc-900"
           />
           <button
             type="button"
             disabled={!steerText.trim() || sending}
             onClick={() => void handleSteer()}
-            className="rounded-md bg-sky-600 px-4 py-2 text-sm font-medium text-white hover:bg-sky-500 disabled:cursor-not-allowed disabled:opacity-50"
+            className="rounded-md bg-accent px-4 py-2 text-sm font-medium text-white hover:bg-accent/90 disabled:cursor-not-allowed disabled:opacity-50"
           >
             {t("inspector.steerSend")}
           </button>
         </div>
-        <p className="mt-1.5 text-[11px] text-zinc-400">{t("inspector.steerHint")}</p>
+        <p className="mt-1.5 text-xs text-fg-muted">{t("inspector.steerHint")}</p>
       </div>
     </div>
   );

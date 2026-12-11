@@ -74,7 +74,7 @@ export default function McpConnectDialog() {
         {info ? (
           <>
             <div className="mt-4">
-              <div className="mb-1 text-xs font-semibold uppercase tracking-wide text-zinc-400">
+              <div className="mb-1 text-xs font-semibold uppercase tracking-wide text-fg-muted">
                 {t("dialog.endpoint")}
               </div>
               <code className="block break-all rounded-md bg-zinc-100 px-3 py-2 font-mono text-sm dark:bg-zinc-800">
@@ -83,26 +83,26 @@ export default function McpConnectDialog() {
             </div>
 
             <div className="mt-4 flex items-start gap-2">
-              <code className="nice-scroll min-w-0 flex-1 overflow-x-auto whitespace-nowrap rounded-md bg-zinc-900 px-3 py-2.5 font-mono text-[13px] text-emerald-300 dark:bg-black">
+              <code className="nice-scroll min-w-0 flex-1 overflow-x-auto whitespace-nowrap rounded-md bg-zinc-900 px-3 py-2.5 font-mono text-[13px] text-live dark:bg-black">
                 {info.claude_command}
               </code>
               <button
                 type="button"
                 onClick={() => void copyCommand()}
-                className="shrink-0 rounded-md bg-sky-600 px-3 py-2.5 text-sm font-medium text-white hover:bg-sky-500"
+                className="shrink-0 rounded-md bg-accent px-3 py-2.5 text-sm font-medium text-white hover:bg-accent/90"
               >
                 {copied ? t("dialog.copied") : t("dialog.copy")}
               </button>
             </div>
             {copyError ? (
-              <p className="mt-1.5 text-sm text-red-600 dark:text-red-400" role="alert">{copyError}</p>
+              <p className="mt-1.5 text-sm text-danger-text dark:text-danger-text" role="alert">{copyError}</p>
             ) : null}
             {info.token_required ? (
               <p className="mt-2 text-xs text-amber-600 dark:text-amber-400">{t("dialog.tokenHint")}</p>
             ) : null}
 
             <div className="mt-4">
-              <div className="mb-1 text-xs font-semibold uppercase tracking-wide text-zinc-400">
+              <div className="mb-1 text-xs font-semibold uppercase tracking-wide text-fg-muted">
                 {t("dialog.removeTitle")}
               </div>
               <code className="block overflow-x-auto whitespace-nowrap rounded-md bg-zinc-100 px-3 py-2 font-mono text-[13px] dark:bg-zinc-800">
@@ -112,19 +112,19 @@ export default function McpConnectDialog() {
           </>
         ) : loadError ? (
           <div className="mt-4" role="alert">
-            <p className="rounded bg-red-50 px-3 py-2 text-sm text-red-700 dark:bg-red-950/60 dark:text-red-300">
+            <p className="rounded bg-red-50 px-3 py-2 text-sm text-danger-text dark:bg-red-950/60 dark:text-danger-text">
               {loadError}
             </p>
             <button
               type="button"
               onClick={() => void loadInfo()}
-              className="mt-3 rounded-md bg-sky-600 px-3 py-1.5 text-sm font-medium text-white hover:bg-sky-500"
+              className="mt-3 rounded-md bg-accent px-3 py-1.5 text-sm font-medium text-white hover:bg-accent/90"
             >
               {t("errors.retry")}
             </button>
           </div>
         ) : (
-          <p className="mt-4 text-sm text-zinc-500 dark:text-zinc-400">{t("common.loading")}</p>
+          <p className="mt-4 text-sm text-zinc-500 dark:text-fg-muted">{t("common.loading")}</p>
         )}
 
         <div className="mt-5 flex justify-end">

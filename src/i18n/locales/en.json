@@ -20,6 +20,7 @@
     "language": "Language",
     "themeDark": "Dark",
     "themeLight": "Light",
+    "themeSystem": "System",
     "stopAll": "Stop all"
   },
   "status": {

@@ -7,9 +7,9 @@ import type { AppSettings, PermissionMode } from "../types/api";
 const PERMISSIONS: PermissionMode[] = ["full-access", "auto", "supervised"];
 
 const inputCls =
-  "w-full rounded-md border border-zinc-300 bg-white px-3 py-2 text-sm outline-none focus:border-sky-500 dark:border-zinc-700 dark:bg-zinc-900";
+  "w-full rounded-md border border-zinc-300 bg-white px-3 py-2 text-sm outline-none focus:border-accent dark:border-zinc-700 dark:bg-zinc-900";
 const labelCls = "block text-sm font-semibold";
-const hintCls = "mt-1 text-xs text-zinc-500 dark:text-zinc-400";
+const hintCls = "mt-1 text-xs text-zinc-500 dark:text-fg-muted";
 
 export default function SettingsPage() {
   const { t } = useTranslation();
@@ -29,7 +29,7 @@ export default function SettingsPage() {
 
   if (!draft) {
     return (
-      <main className="flex flex-1 items-center justify-center text-sm text-zinc-500 dark:text-zinc-400">
+      <main className="flex flex-1 items-center justify-center text-sm text-zinc-500 dark:text-fg-muted">
         {t("common.loading")}
       </main>
     );
@@ -200,6 +200,7 @@ export default function SettingsPage() {
                 onChange={(e) => set("theme", e.target.value)}
                 className={`${inputCls} mt-1.5`}
               >
+                <option value="system">{t("header.themeSystem")}</option>
                 <option value="dark">{t("header.themeDark")}</option>
                 <option value="light">{t("header.themeLight")}</option>
               </select>
@@ -228,12 +229,12 @@ export default function SettingsPage() {
           </div>
 
           {saveError ? (
-            <p className="rounded bg-red-50 px-3 py-2 text-sm text-red-700 dark:bg-red-950/60 dark:text-red-300" role="alert">
+            <p className="rounded bg-red-50 px-3 py-2 text-sm text-danger-text dark:bg-red-950/60 dark:text-danger-text" role="alert">
               {saveError}
             </p>
           ) : null}
           {saved ? (
-            <p className="rounded bg-emerald-50 px-3 py-2 text-sm text-emerald-700 dark:bg-emerald-950/60 dark:text-emerald-300" role="status">
+            <p className="rounded bg-emerald-50 px-3 py-2 text-sm text-live dark:bg-emerald-950/60 dark:text-live" role="status">
               {t("settings.saved")}
             </p>
           ) : null}
@@ -242,7 +243,7 @@ export default function SettingsPage() {
             type="button"
             onClick={() => void handleSave()}
             disabled={saving}
-            className="rounded-md bg-sky-600 px-5 py-2.5 text-sm font-medium text-white hover:bg-sky-500 disabled:opacity-50"
+            className="rounded-md bg-accent px-5 py-2.5 text-sm font-medium text-white hover:bg-accent/90 disabled:opacity-50"
           >
             {saving ? t("settings.saving") : t("settings.save")}
           </button>

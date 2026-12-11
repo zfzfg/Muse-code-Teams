@@ -3,8 +3,44 @@
 @custom-variant dark (&:where(.dark, .dark *));
 
 @theme {
-  --font-sans: "Segoe UI", system-ui, -apple-system, sans-serif;
+  --font-sans: "Segoe UI Variable", "Segoe UI", system-ui, -apple-system, sans-serif;
   --font-mono: "Cascadia Code", "Consolas", monospace;
+
+  /* Semantic tokens (light values; .dark overrides below).
+     Measured contrast (WCAG): fg/panel 17.7:1, fg-muted/panel 6.7:1,
+     white/accent 5.9:1, live/panel 5.5:1, attention-fg/attention 8.1:1,
+     white/danger 6.5:1, reasoning 6.5:1 (light) — see AP-05. */
+  --color-surface: #f4f4f5;
+  --color-panel: #ffffff;
+  --color-fg: #18181b;
+  --color-fg-muted: #5b5b66;
+  --color-accent: #0369a1;
+  --color-accent-text: #0369a1;
+  --color-live: #047857;
+  --color-attention: #f59e0b;
+  --color-attention-fg: #1c1917;
+  --color-danger: #b91c1c;
+  --color-danger-text: #b91c1c;
+  --color-reasoning: #6d28d9;
+  --color-reasoning-bg: #f5f3ff;
+  --color-border: #e4e4e7;
+}
+
+.dark {
+  --color-surface: #0b0b0d;
+  --color-panel: #151518;
+  --color-fg: #f4f4f5;
+  --color-fg-muted: #a1a1aa;
+  --color-accent: #0369a1;
+  --color-accent-text: #38bdf8;
+  --color-live: #34d399;
+  --color-attention: #f59e0b;
+  --color-attention-fg: #1c1917;
+  --color-danger: #b91c1c;
+  --color-danger-text: #f87171;
+  --color-reasoning: #c4b5fd;
+  --color-reasoning-bg: #1e1b2e;
+  --color-border: #27272a;
 }
 
 html,
@@ -14,7 +50,8 @@ body,
 }
 
 body {
-  @apply bg-zinc-100 text-zinc-900 dark:bg-zinc-950 dark:text-zinc-100 antialiased;
+  @apply bg-surface font-sans text-fg antialiased;
+  font-size: 0.875rem;
 }
 
 .toast-item {
@@ -39,4 +76,14 @@ body {
 }
 .nice-scroll::-webkit-scrollbar-track {
   background: transparent;
+}
+
+/* Windows forced-colors (high contrast) themes: status must remain
+   understandable without color, so dots/badges keep their text and
+   borders instead of relying on background hues alone. */
+@media (forced-colors: active) {
+  [class*="rounded-full"][class*="bg-"] {
+    forced-color-adjust: none;
+    border: 1px solid ButtonText;
+  }
 }

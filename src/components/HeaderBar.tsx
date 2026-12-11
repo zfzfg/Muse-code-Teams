@@ -15,7 +15,6 @@ export default function HeaderBar() {
   const setConnectOpen = useAppStore((s) => s.setConnectOpen);
   const setApprovalsOpen = useAppStore((s) => s.setApprovalsOpen);
   const toggleMcp = useAppStore((s) => s.toggleMcp);
-  const setTheme = useAppStore((s) => s.setTheme);
   const setUiLanguage = useAppStore((s) => s.setUiLanguage);
   const loadAll = useAppStore((s) => s.loadAll);
 
@@ -24,7 +23,6 @@ export default function HeaderBar() {
   ).length;
   const pendingCount = pending.approvals.length + pending.user_inputs.length;
   const language = (settings?.language as AppLanguage) || "de";
-  const isDark = settings?.theme !== "light";
 
   const navBtn = (key: string, target: "dashboard" | "activity" | "settings") => (
     <button
@@ -45,7 +43,7 @@ export default function HeaderBar() {
     <header className="flex flex-wrap items-center gap-3 border-b border-zinc-200 bg-white px-4 py-2.5 dark:border-zinc-800 dark:bg-zinc-900">
       <div className="mr-1 leading-tight">
         <div className="text-base font-bold tracking-tight">{t("app.title")}</div>
-        <div className="text-[11px] text-zinc-500 dark:text-zinc-400">{t("app.subtitle")}</div>
+        <div className="text-xs text-zinc-500 dark:text-fg-muted">{t("app.subtitle")}</div>
       </div>
 
       <nav className="flex items-center gap-1" aria-label="Primary">
@@ -59,20 +57,20 @@ export default function HeaderBar() {
         <div
           className={`flex items-center gap-2.5 rounded-full border px-3 py-1.5 ${
             mcpEnabled
-              ? "border-emerald-300 bg-emerald-50 dark:border-emerald-800 dark:bg-emerald-950/60"
-              : "border-amber-300 bg-amber-50 dark:border-amber-800 dark:bg-amber-950/60"
+              ? "border-live/40 bg-live/10"
+              : "border-zinc-300 bg-zinc-100 dark:border-zinc-700 dark:bg-zinc-800"
           }`}
           title={t("header.mcpToggleHint")}
         >
           <span
             className={`h-2.5 w-2.5 rounded-full ${
-              mcpEnabled ? "animate-pulse bg-emerald-500" : "bg-amber-500"
+              mcpEnabled ? "animate-pulse bg-live" : "bg-fg-muted"
             }`}
             aria-hidden
           />
           <span className="text-xs font-semibold">
             {mcpEnabled ? t("header.mcpActive") : t("header.mcpPaused")}
-            <span className="ml-1 font-normal text-zinc-500 dark:text-zinc-400">
+            <span className="ml-1 font-normal text-zinc-500 dark:text-fg-muted">
               127.0.0.1:{mcpPort}
             </span>
           </span>
@@ -92,7 +90,7 @@ export default function HeaderBar() {
               )
             }
             className={`relative h-6 w-11 rounded-full transition-colors ${
-              mcpEnabled ? "bg-emerald-500" : "bg-zinc-400 dark:bg-zinc-600"
+              mcpEnabled ? "bg-live" : "bg-zinc-400 dark:bg-zinc-600"
             }`}
           >
             <span
@@ -113,7 +111,7 @@ export default function HeaderBar() {
           onClick={() => setApprovalsOpen(true)}
           className={`rounded-full px-2.5 py-1 text-xs font-medium transition-colors ${
             pendingCount > 0
-              ? "animate-pulse bg-amber-500 font-bold text-white"
+              ? "animate-pulse bg-attention font-bold text-attention-fg"
               : "bg-zinc-100 hover:bg-zinc-200 dark:bg-zinc-800 dark:hover:bg-zinc-700"
           }`}
         >
@@ -134,7 +132,7 @@ export default function HeaderBar() {
                 ),
               );
           }}
-          className="rounded-full bg-zinc-100 px-2.5 py-1 text-xs font-medium hover:bg-red-100 hover:text-red-700 dark:bg-zinc-800 dark:hover:bg-red-950 dark:hover:text-red-300"
+          className="rounded-full bg-zinc-100 px-2.5 py-1 text-xs font-medium hover:bg-red-100 hover:text-danger-text dark:bg-zinc-800 dark:hover:bg-red-950 dark:hover:text-red-300"
         >
           {t("header.stopAll")}
         </button>
@@ -144,7 +142,7 @@ export default function HeaderBar() {
         <button
           type="button"
           onClick={() => setConnectOpen(true)}
-          className="rounded-md bg-sky-600 px-3 py-1.5 text-sm font-medium text-white hover:bg-sky-500"
+          className="rounded-md bg-accent px-3 py-1.5 text-sm font-medium text-white hover:bg-accent/90"
         >
           {t("header.connectClaude")}
         </button>
@@ -171,14 +169,6 @@ export default function HeaderBar() {
           ))}
         </div>
 
-        <button
-          type="button"
-          onClick={() => void setTheme(isDark ? "light" : "dark")}
-          className="rounded-md border border-zinc-300 px-2.5 py-1.5 text-xs font-medium hover:bg-zinc-200 dark:border-zinc-700 dark:hover:bg-zinc-800"
-          aria-label={isDark ? t("header.themeLight") : t("header.themeDark")}
-        >
-          {isDark ? t("header.themeLight") : t("header.themeDark")}
-        </button>
       </div>
     </header>
   );

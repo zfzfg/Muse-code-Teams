@@ -114,13 +114,13 @@ export default function App() {
           <div className="max-w-md text-center" role="alert">
             <h2 className="text-lg font-bold">{t("errors.loadFailedTitle")}</h2>
             <p className="mt-2 text-sm text-zinc-600 dark:text-zinc-300">{t("errors.loadFailedHint")}</p>
-            <p className="mt-3 break-words rounded bg-red-50 px-3 py-2 font-mono text-xs text-red-700 dark:bg-red-950/60 dark:text-red-300">
+            <p className="mt-3 break-words rounded bg-red-50 px-3 py-2 font-mono text-xs text-danger-text dark:bg-red-950/60 dark:text-danger-text">
               {error}
             </p>
             <button
               type="button"
               onClick={() => void loadAll()}
-              className="mt-4 rounded-md bg-sky-600 px-4 py-2 text-sm font-medium text-white hover:bg-sky-500"
+              className="mt-4 rounded-md bg-accent px-4 py-2 text-sm font-medium text-white hover:bg-accent/90"
             >
               {t("errors.retry")}
             </button>

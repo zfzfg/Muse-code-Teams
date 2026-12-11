@@ -2,23 +2,23 @@ import { useTranslation } from "react-i18next";
 import type { AgentStatus } from "../types/api";
 
 export const STATUS_DOT: Record<AgentStatus, string> = {
-  starting: "bg-sky-400 animate-pulse",
-  running: "bg-emerald-500 animate-pulse",
-  waiting_approval: "bg-amber-500",
-  waiting_input: "bg-amber-500",
-  completed: "bg-zinc-400",
-  failed: "bg-red-500",
-  stopped: "bg-zinc-500",
+  starting: "bg-fg-muted",
+  running: "bg-live",
+  waiting_approval: "bg-attention",
+  waiting_input: "bg-attention",
+  completed: "bg-fg-muted/50",
+  failed: "bg-danger",
+  stopped: "bg-fg-muted",
 };
 
 export const STATUS_PILL: Record<AgentStatus, string> = {
-  starting: "bg-sky-100 text-sky-800 dark:bg-sky-900/60 dark:text-sky-200",
-  running: "bg-emerald-100 text-emerald-800 dark:bg-emerald-900/60 dark:text-emerald-200",
-  waiting_approval: "bg-amber-100 text-amber-800 dark:bg-amber-900/60 dark:text-amber-200",
-  waiting_input: "bg-amber-100 text-amber-800 dark:bg-amber-900/60 dark:text-amber-200",
+  starting: "bg-zinc-200 text-fg dark:bg-zinc-800 dark:text-fg",
+  running: "bg-live/15 text-live",
+  waiting_approval: "bg-attention text-attention-fg",
+  waiting_input: "bg-attention text-attention-fg",
   completed: "bg-zinc-200 text-zinc-700 dark:bg-zinc-800 dark:text-zinc-300",
-  failed: "bg-red-100 text-red-800 dark:bg-red-900/60 dark:text-red-200",
-  stopped: "bg-zinc-200 text-zinc-600 dark:bg-zinc-800 dark:text-zinc-400",
+  failed: "bg-danger/15 text-danger-text",
+  stopped: "bg-zinc-200 text-fg-muted dark:bg-zinc-800 dark:text-fg-muted",
 };
 
 export function StatusPill({ status }: { status: AgentStatus }) {
@@ -37,7 +37,7 @@ export function MiniBadge({ children, title }: { children: React.ReactNode; titl
   return (
     <span
       title={title}
-      className="inline-flex max-w-44 items-center truncate rounded bg-zinc-200/80 px-1.5 py-0.5 font-mono text-[11px] text-zinc-700 dark:bg-zinc-800 dark:text-zinc-300"
+      className="inline-flex max-w-44 items-center truncate rounded bg-zinc-200/80 px-1.5 py-0.5 font-mono text-xs text-zinc-700 dark:bg-zinc-800 dark:text-zinc-300"
     >
       {children}
     </span>
