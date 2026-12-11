@@ -10,8 +10,8 @@ interface DialogProps {
   children: ReactNode;
   /** "dialog" = centred modal, "sheet" = right-hand drawer. */
   variant?: "dialog" | "sheet";
-  /** Extra classes for the inner panel (e.g. max width for sheets). */
-  panelClassName?: string;
+  /** Max-width class for the dialog/sheet (defaults: max-w-2xl dialog, max-w-md sheet). */
+  widthClassName?: string;
 }
 
 const FOCUSABLE =
@@ -29,7 +29,7 @@ export default function Dialog({
   title,
   children,
   variant = "dialog",
-  panelClassName = "",
+  widthClassName,
 }: DialogProps) {
   const { t } = useTranslation();
   const dialogRef = useRef<HTMLDialogElement>(null);
@@ -93,6 +93,17 @@ export default function Dialog({
 
   const isSheet = variant === "sheet";
 
+  const closeButton = (
+    <button
+      type="button"
+      onClick={onClose}
+      className="-mr-1 shrink-0 rounded-md p-1.5 text-fg-muted hover:bg-zinc-100 dark:hover:bg-zinc-800"
+      aria-label={t("common.close")}
+    >
+      <X size={16} strokeWidth={1.75} aria-hidden />
+    </button>
+  );
+
   return (
     // Native <dialog> is modal/focusable by itself; the handlers below
     // implement Escape/backdrop semantics the element cannot do alone.
@@ -110,33 +121,33 @@ export default function Dialog({
       onClick={handleBackdropClick}
       className={
         isSheet
-          ? "mct-dialog m-0 ml-auto h-[100dvh] max-h-[100dvh] w-full max-w-md border-0 bg-transparent p-0 shadow-none backdrop:bg-black/40"
-          : "mct-dialog m-auto w-[calc(100vw-2rem)] max-w-2xl border-0 bg-transparent p-0 shadow-none backdrop:bg-black/50"
+          ? `mct-dialog m-0 ml-auto h-[100dvh] max-h-[100dvh] w-full ${widthClassName ?? "max-w-md"} border-0 bg-transparent p-0 shadow-none backdrop:bg-black/40`
+          : `mct-dialog m-auto w-[calc(100vw-2rem)] ${widthClassName ?? "max-w-2xl"} border-0 bg-transparent p-0 shadow-none backdrop:bg-black/50`
       }
     >
-      <div
-        className={
-          (isSheet
-            ? "mct-sheet-panel nice-scroll flex h-full flex-col overflow-y-auto border-l border-border bg-panel shadow-2xl "
-            : "mct-dialog-panel nice-scroll max-h-[calc(100dvh-2rem)] overflow-y-auto rounded-xl border border-border bg-panel p-5 shadow-2xl ") +
-          panelClassName
-        }
-      >
-        <div className="mb-3 flex items-start justify-between gap-4">
-          <h2 id={titleId} className="text-lg font-bold">
-            {title}
-          </h2>
-          <button
-            type="button"
-            onClick={onClose}
-            className="rounded-md px-2 py-1 text-fg-muted hover:bg-zinc-100 dark:hover:bg-zinc-800"
-            aria-label={t("common.close")}
-          >
-            <X size={16} strokeWidth={1.75} aria-hidden />
-          </button>
+      {isSheet ? (
+        <div className="mct-sheet-panel flex h-full flex-col border-l border-border bg-panel shadow-2xl">
+          <div className="flex shrink-0 items-center justify-between gap-4 border-b border-border px-5 py-4">
+            <h2 id={titleId} className="text-lg font-semibold">
+              {title}
+            </h2>
+            {closeButton}
+          </div>
+          <div ref={contentRef} className="nice-scroll min-h-0 flex-1 overflow-y-auto p-5">
+            {children}
+          </div>
         </div>
-        <div ref={contentRef}>{children}</div>
-      </div>
+      ) : (
+        <div className="mct-dialog-panel nice-scroll max-h-[calc(100dvh-2rem)] overflow-y-auto rounded-xl border border-border bg-panel p-5 shadow-2xl">
+          <div className="mb-3 flex items-start justify-between gap-4">
+            <h2 id={titleId} className="text-lg font-semibold">
+              {title}
+            </h2>
+            {closeButton}
+          </div>
+          <div ref={contentRef}>{children}</div>
+        </div>
+      )}
     </dialog>
   );
 }

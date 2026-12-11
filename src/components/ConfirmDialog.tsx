@@ -24,7 +24,7 @@ export default function ConfirmDialog({
 }: ConfirmDialogProps) {
   const { t } = useTranslation();
   return (
-    <Dialog open={open} onClose={onClose} title={title} panelClassName="max-w-md">
+    <Dialog open={open} onClose={onClose} title={title} widthClassName="max-w-md">
       <p className="text-sm text-zinc-700 dark:text-zinc-300">{message}</p>
       <div className="mt-5 flex justify-end gap-2">
         <button

@@ -251,9 +251,8 @@ export default function ApprovalDrawer() {
           ) : null}
         </>
       }
-      panelClassName="p-0"
     >
-      <div className="space-y-3 p-3">
+      <div className="space-y-3">
         {count === 0 ? (
           <p className="py-8 text-center text-sm text-zinc-500 dark:text-fg-muted">{t("approvals.empty")}</p>
         ) : null}

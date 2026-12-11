@@ -15,7 +15,7 @@ describe("SpawnAgentForm validation", () => {
     });
     fireEvent.click(screen.getByRole("button", { name: /Agent starten|Start agent/i }));
     expect(screen.getByText(/Choose a workspace|Wähle ein Arbeitsverzeichnis/i)).toBeInTheDocument();
-    const workspaceInput = screen.getByLabelText(/Arbeitsverzeichnis|Workspace/i);
+    const workspaceInput = screen.getByLabelText(/^(Arbeitsverzeichnis|Workspace)$/i);
     expect(workspaceInput).toHaveAttribute("aria-invalid", "true");
     expect(workspaceInput).toHaveAttribute("aria-describedby");
   });

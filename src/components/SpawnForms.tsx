@@ -7,6 +7,11 @@ import { RefreshCw, TriangleAlert } from "lucide-react";
 
 const EFFORTS = ["none", "minimal", "low", "medium", "high", "xhigh", "max", "ultra"] as const;
 const PERMISSIONS: PermissionMode[] = ["supervised", "auto", "full-access"];
+const PERMISSION_DESC: Record<PermissionMode, string> = {
+  supervised: "permission.supervisedDesc",
+  auto: "permission.autoDesc",
+  "full-access": "permission.fullDesc",
+};
 
 export function PermissionRadio({
   value,
@@ -20,7 +25,7 @@ export function PermissionRadio({
   const { t } = useTranslation();
   return (
     <fieldset>
-      <legend className="text-xs font-semibold text-fg-muted">{t("spawn.permission")}</legend>
+      <legend className="text-sm font-medium">{t("spawn.permission")}</legend>
       <div className="mt-1.5 space-y-1.5">
         {PERMISSIONS.map((option) => {
           const isFull = option === "full-access";
@@ -57,7 +62,7 @@ export function PermissionRadio({
                     <TriangleAlert size={16} strokeWidth={1.75} className="shrink-0" aria-hidden />
                   ) : null}
                 </span>
-                <span className="block text-xs text-fg-muted">{t(`permission.${option}Desc` as "permission.supervisedDesc")}</span>
+                <span className="block text-xs text-fg-muted">{t(PERMISSION_DESC[option])}</span>
               </span>
             </label>
           );
@@ -69,7 +74,7 @@ export function PermissionRadio({
 
 const inputCls =
   "w-full rounded-md border border-zinc-300 bg-white px-2.5 py-1.5 text-sm focus:border-accent dark:border-zinc-700 dark:bg-zinc-900";
-const labelCls = "block text-xs font-semibold uppercase tracking-wide text-fg-muted";
+const labelCls = "mb-1 block text-sm font-medium";
 
 const RECENT_WORKSPACES_KEY = "mct-recent-workspaces";
 
@@ -279,7 +284,7 @@ export function SpawnAgentForm() {
 
   return (
     <form
-      className="space-y-2.5"
+      className="space-y-4"
       onSubmit={(e) => {
         e.preventDefault();
         void submit();
@@ -423,7 +428,7 @@ export function DelegateForm() {
 
   return (
     <form
-      className="space-y-2.5"
+      className="space-y-4"
       onSubmit={(e) => {
         e.preventDefault();
         void submit();

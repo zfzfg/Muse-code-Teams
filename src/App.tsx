@@ -273,11 +273,11 @@ export default function App() {
         open={spawnSheet !== null}
         onClose={() => setSpawnSheet(null)}
         title={spawnSheet === "delegate" ? t("spawn.delegateTitle") : t("spawn.title")}
-        panelClassName="max-w-[560px]"
+        widthClassName="max-w-[560px]"
       >
         {spawnSheet === "delegate" ? <DelegateForm /> : <SpawnAgentForm />}
       </Sheet>
-      <Dialog open={helpOpen} onClose={() => setHelpOpen(false)} title={t("shortcuts.title")} panelClassName="max-w-md">
+      <Dialog open={helpOpen} onClose={() => setHelpOpen(false)} title={t("shortcuts.title")} widthClassName="max-w-md">
         <dl className="space-y-1.5">
           {shortcutRows.map(([keys, label]) => (
             <div key={keys} className="flex items-center justify-between gap-4 text-sm">

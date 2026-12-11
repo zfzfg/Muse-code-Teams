@@ -111,12 +111,12 @@ export default function Sidebar({ showTree }: { showTree: boolean }) {
               aria-current={page === target ? "page" : undefined}
               className={`flex items-center gap-2 rounded-md px-2 py-1.5 text-left text-sm font-medium ${
                 page === target
-                  ? "bg-zinc-900 text-white dark:bg-zinc-100 dark:text-zinc-900"
+                  ? "bg-zinc-200 text-zinc-900 dark:bg-zinc-800 dark:text-zinc-50"
                   : "text-zinc-600 hover:bg-zinc-200 hover:text-zinc-900 dark:text-zinc-300 dark:hover:bg-zinc-800 dark:hover:text-zinc-100"
               }`}
             >
               <Icon size={16} strokeWidth={1.75} className="shrink-0" aria-hidden />
-              <span className="min-w-0 flex-1 truncate max-[1199px]:hidden">{label}</span>
+              <span className="min-w-0 flex-1 truncate">{label}</span>
               <span className="font-mono text-xs text-fg-muted max-[1199px]:hidden">{hint}</span>
             </button>
           ))}

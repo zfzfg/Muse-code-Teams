@@ -61,7 +61,7 @@ export default function SettingsPage() {
 
   // Sync draft when the stored settings object changes (React's
   // "adjust state during render" pattern for derived state).
-  const [prevSettings, setPrevSettings] = useState(settings);
+  const [prevSettings, setPrevSettings] = useState<AppSettings | null>(null);
   if (settings && settings !== prevSettings) {
     setPrevSettings(settings);
     setDraft({ ...settings });

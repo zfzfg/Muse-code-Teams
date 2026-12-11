@@ -372,7 +372,7 @@ export default function AgentTree() {
         tabIndex={-1}
         aria-label={t("tree.teams")}
         onKeyDown={onTreeKeyDown}
-        className="nice-scroll min-h-0 flex-1 overflow-y-auto px-2 pb-2"
+        className="nice-scroll min-h-0 flex-1 overflow-y-auto overflow-x-hidden px-2 pb-2"
       >
         <div className="mb-2 rounded-md border border-dashed border-zinc-300 px-3 py-2 text-sm dark:border-zinc-700">
           <span className="mr-2 inline-block h-2.5 w-2.5 rounded-full bg-accent" aria-hidden />

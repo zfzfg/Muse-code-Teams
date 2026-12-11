@@ -206,3 +206,28 @@ textarea {
     border: 1px solid ButtonText;
   }
 }
+
+/* Native controls (radios, scrollbars, <select> popups, <dialog>)
+   follow the app theme instead of always rendering light. */
+html {
+  color-scheme: light;
+}
+html.dark {
+  color-scheme: dark;
+}
+
+/* <dialog> gets UA colors (CanvasText/Canvas); inherit the app's. */
+dialog {
+  color: inherit;
+}
+
+/* Placeholders: clearly softer than entered values and labels. */
+input::placeholder,
+textarea::placeholder {
+  color: #8a8a94;
+  opacity: 1;
+}
+html.dark input::placeholder,
+html.dark textarea::placeholder {
+  color: #71717a;
+}
