@@ -8,6 +8,11 @@
     "activity": "MCP-Aktivität",
     "settings": "Einstellungen"
   },
+  "dashboard": {
+    "emptyTitle": "Noch keine Agenten",
+    "startManually": "Agent manuell starten",
+    "toggleSidebar": "Seitenleiste ein-/ausblenden"
+  },
   "header": {
     "mcpActive": "MCP aktiv",
     "mcpPaused": "MCP pausiert",
@@ -107,7 +112,8 @@
     "startAgent": "Agent starten",
     "startDelegation": "Orchestrierung starten",
     "refreshModels": "Modelle aktualisieren",
-    "starting": "Startet …"
+    "starting": "Startet …",
+    "advanced": "Erweitert"
   },
   "approvals": {
     "title": "Freigaben und Rückfragen",
@@ -165,6 +171,7 @@
     "bearerToken": "Bearer-Token (optional)",
     "bearerTokenHint": "Wenn gesetzt, muss Claude Code den Token als Authorization-Header senden. Leer = keine Authentifizierung.",
     "bearerTokenPlaceholder": "Kein Token",
+    "toggleTokenVisibility": "Token anzeigen/verbergen",
     "tokenDisabledWarning": "Warnung: Ohne Token kann jede lokale Anwendung über den MCP-Endpunkt Agenten starten. Aktiviere einen Token, wenn möglich.",
     "defaultPermission": "Standard-Berechtigungsmodus",
     "maxAgents": "Max. gleichzeitige Agenten",

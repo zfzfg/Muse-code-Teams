@@ -11,6 +11,7 @@ import {
 } from "./lib/tauri";
 import type { AgentDelta, CoreEvent } from "./types/api";
 import HeaderBar from "./components/HeaderBar";
+import Sidebar from "./components/Sidebar";
 import Toaster from "./components/Toaster";
 import Dialog, { Sheet } from "./components/ui/Dialog";
 import { DelegateForm, SpawnAgentForm } from "./components/SpawnForms";
@@ -169,6 +170,9 @@ export default function App() {
       } else if (key === "l") {
         e.preventDefault();
         document.getElementById("steer-input")?.focus();
+      } else if (key === "b") {
+        e.preventDefault();
+        state.toggleSidebar();
       }
     };
     window.addEventListener("keydown", handler);
@@ -191,6 +195,7 @@ export default function App() {
     ["↑ ↓ ← →", t("shortcuts.treeNavigate")],
     ["Enter", t("shortcuts.treeSelect")],
     [isEn ? "Del" : "Entf", t("shortcuts.treeStop")],
+    [`${modKey}+B`, t("dashboard.toggleSidebar")],
     ["?", t("shortcuts.title")],
   ];
 
@@ -221,12 +226,17 @@ export default function App() {
         </main>
       ) : !loaded ? (
         <LoadingSkeleton />
-      ) : page === "dashboard" ? (
-        <DashboardPage />
-      ) : page === "activity" ? (
-        <ActivityPage />
       ) : (
-        <SettingsPage />
+        <div className="flex min-h-0 flex-1">
+          <Sidebar showTree={page === "dashboard"} />
+          {page === "dashboard" ? (
+            <DashboardPage />
+          ) : page === "activity" ? (
+            <ActivityPage />
+          ) : (
+            <SettingsPage />
+          )}
+        </div>
       )}
       <ApprovalDrawer />
       <McpConnectDialog />

@@ -3,7 +3,7 @@ import { useTranslation } from "react-i18next";
 import { useAppStore } from "../stores/useAppStore";
 import { delegateOrchestrationUi, spawnAgentUi } from "../lib/tauri";
 import type { PermissionMode } from "../types/api";
-import { TriangleAlert } from "lucide-react";
+import { RefreshCw, TriangleAlert } from "lucide-react";
 
 const EFFORTS = ["none", "minimal", "low", "medium", "high", "xhigh", "max", "ultra"] as const;
 const PERMISSIONS: PermissionMode[] = ["supervised", "auto", "full-access"];
@@ -104,7 +104,7 @@ function ModelSelect({
           onClick={() => void refreshModels(true)}
           className="shrink-0 rounded-md border border-zinc-300 px-2 text-sm hover:bg-zinc-100 dark:border-zinc-700 dark:hover:bg-zinc-800"
         >
-          ↻
+          <RefreshCw size={14} strokeWidth={1.75} aria-hidden />
         </button>
       </div>
     </div>
@@ -167,15 +167,12 @@ export function SpawnAgentForm() {
 
   return (
     <form
-      className="space-y-2.5 border-t border-zinc-200 p-3 dark:border-zinc-800"
+      className="space-y-2.5"
       onSubmit={(e) => {
         e.preventDefault();
         void submit();
       }}
     >
-      <h3 className="text-xs font-bold uppercase tracking-wider text-zinc-500 dark:text-fg-muted">
-        {t("spawn.title")}
-      </h3>
       <div>
         <label className={labelCls} htmlFor="spawn-prompt">{t("spawn.prompt")}</label>
         <textarea
@@ -198,33 +195,36 @@ export function SpawnAgentForm() {
           className={inputCls}
         />
       </div>
-      <div className="grid grid-cols-2 gap-2">
-        <div>
-          <label className={labelCls} htmlFor="spawn-team">{t("spawn.team")}</label>
-          <select id="spawn-team" value={teamId} onChange={(e) => setTeamId(e.target.value)} className={inputCls}>
-            <option value="">{t("spawn.defaultTeam")}</option>
-            {teams.map((team) => (
-              <option key={team.id} value={team.id}>{team.name}</option>
-            ))}
-          </select>
-        </div>
-        <ModelSelect value={model} onChange={(v) => {
-          setModel(v);
-          const allowed = supportedEfforts(v);
-          if (!allowed.includes(effort)) setEffort(allowed[0] ?? "high");
-        }} models={models} supportedEfforts={supportedEfforts} />
-      </div>
-      <div className="grid grid-cols-2 gap-2">
-        <div>
-          <label className={labelCls} htmlFor="spawn-effort">{t("spawn.effort")}</label>
-          <select id="spawn-effort" value={effort} onChange={(e) => setEffort(e.target.value)} className={inputCls}>
-            {supportedEfforts(model).map((option) => (
-              <option key={option} value={option}>{option}</option>
-            ))}
-          </select>
-        </div>
-      </div>
       <PermissionRadio value={permission} onChange={setPermission} name="spawn-permission" />
+      <details>
+        <summary className="cursor-pointer text-sm font-medium text-fg-muted">{t("spawn.advanced")}</summary>
+        <div className="mt-2.5 space-y-2.5">
+          <div>
+            <label className={labelCls} htmlFor="spawn-team">{t("spawn.team")}</label>
+            <select id="spawn-team" value={teamId} onChange={(e) => setTeamId(e.target.value)} className={inputCls}>
+              <option value="">{t("spawn.defaultTeam")}</option>
+              {teams.map((team) => (
+                <option key={team.id} value={team.id}>{team.name}</option>
+              ))}
+            </select>
+          </div>
+          <div className="grid grid-cols-2 gap-2">
+            <ModelSelect value={model} onChange={(v) => {
+              setModel(v);
+              const allowed = supportedEfforts(v);
+              if (!allowed.includes(effort)) setEffort(allowed[0] ?? "high");
+            }} models={models} supportedEfforts={supportedEfforts} />
+            <div>
+              <label className={labelCls} htmlFor="spawn-effort">{t("spawn.effort")}</label>
+              <select id="spawn-effort" value={effort} onChange={(e) => setEffort(e.target.value)} className={inputCls}>
+                {supportedEfforts(model).map((option) => (
+                  <option key={option} value={option}>{option}</option>
+                ))}
+              </select>
+            </div>
+          </div>
+        </div>
+      </details>
       {error ? (
         <p className="rounded bg-red-50 px-2 py-1.5 text-xs text-danger-text dark:bg-red-950/60 dark:text-danger-text" role="alert">
           {error}
@@ -293,15 +293,12 @@ export function DelegateForm() {
 
   return (
     <form
-      className="space-y-2.5 border-t border-zinc-200 p-3 dark:border-zinc-800"
+      className="space-y-2.5"
       onSubmit={(e) => {
         e.preventDefault();
         void submit();
       }}
     >
-      <h3 className="text-xs font-bold uppercase tracking-wider text-zinc-500 dark:text-fg-muted">
-        {t("spawn.delegateTitle")}
-      </h3>
       <div>
         <label className={labelCls} htmlFor="delegate-goal">{t("spawn.goal")}</label>
         <textarea
@@ -324,36 +321,37 @@ export function DelegateForm() {
           className={inputCls}
         />
       </div>
-      <div className="grid grid-cols-2 gap-2">
-        <ModelSelect value={model} onChange={(v) => {
-          setModel(v);
-          const allowed = supportedEfforts(v);
-          if (!allowed.includes(effort)) setEffort(allowed[0] ?? "high");
-        }} models={models} supportedEfforts={supportedEfforts} />
-        <div>
-          <label className={labelCls} htmlFor="delegate-effort">{t("spawn.effort")}</label>
-          <select id="delegate-effort" value={effort} onChange={(e) => setEffort(e.target.value)} className={inputCls}>
-            {supportedEfforts(model).map((option) => (
-              <option key={option} value={option}>{option}</option>
-            ))}
-          </select>
-        </div>
-      </div>
       <PermissionRadio value={permission} onChange={setPermission} name="delegate-permission" />
-      <div className="grid grid-cols-2 gap-2">
-        <div>
-          <label className={labelCls} htmlFor="delegate-workers">{t("spawn.maxWorkers")}</label>
-          <input
-            id="delegate-workers"
-            type="number"
-            min={1}
-            max={16}
-            value={maxWorkers}
-            onChange={(e) => setMaxWorkers(Math.max(1, Math.min(16, Number(e.target.value) || 1)))}
-            className={inputCls}
-          />
-        </div>
+      <div>
+        <label className={labelCls} htmlFor="delegate-workers">{t("spawn.maxWorkers")}</label>
+        <input
+          id="delegate-workers"
+          type="number"
+          min={1}
+          max={16}
+          value={maxWorkers}
+          onChange={(e) => setMaxWorkers(Math.max(1, Math.min(16, Number(e.target.value) || 1)))}
+          className={inputCls}
+        />
       </div>
+      <details>
+        <summary className="cursor-pointer text-sm font-medium text-fg-muted">{t("spawn.advanced")}</summary>
+        <div className="mt-2.5 grid grid-cols-2 gap-2">
+          <ModelSelect value={model} onChange={(v) => {
+            setModel(v);
+            const allowed = supportedEfforts(v);
+            if (!allowed.includes(effort)) setEffort(allowed[0] ?? "high");
+          }} models={models} supportedEfforts={supportedEfforts} />
+          <div>
+            <label className={labelCls} htmlFor="delegate-effort">{t("spawn.effort")}</label>
+            <select id="delegate-effort" value={effort} onChange={(e) => setEffort(e.target.value)} className={inputCls}>
+              {supportedEfforts(model).map((option) => (
+                <option key={option} value={option}>{option}</option>
+              ))}
+            </select>
+          </div>
+        </div>
+      </details>
       {error ? (
         <p className="rounded bg-red-50 px-2 py-1.5 text-xs text-danger-text dark:bg-red-950/60 dark:text-danger-text" role="alert">
           {error}

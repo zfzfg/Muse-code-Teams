@@ -1,5 +1,6 @@
 import { useEffect, useId, useRef, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
+import { X } from "lucide-react";
 
 interface DialogProps {
   open: boolean;
@@ -122,7 +123,7 @@ export default function Dialog({
             className="rounded-md px-2 py-1 text-fg-muted hover:bg-zinc-100 dark:hover:bg-zinc-800"
             aria-label={t("common.close")}
           >
-            ×
+            <X size={16} strokeWidth={1.75} aria-hidden />
           </button>
         </div>
         <div ref={contentRef}>{children}</div>

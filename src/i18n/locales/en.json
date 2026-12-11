@@ -8,6 +8,11 @@
     "activity": "MCP activity",
     "settings": "Settings"
   },
+  "dashboard": {
+    "emptyTitle": "No agents yet",
+    "startManually": "Start an agent manually",
+    "toggleSidebar": "Show/hide the sidebar"
+  },
   "header": {
     "mcpActive": "MCP active",
     "mcpPaused": "MCP paused",
@@ -107,7 +112,8 @@
     "startAgent": "Start agent",
     "startDelegation": "Start orchestration",
     "refreshModels": "Refresh models",
-    "starting": "Starting …"
+    "starting": "Starting …",
+    "advanced": "Advanced"
   },
   "approvals": {
     "title": "Approvals and questions",
@@ -165,6 +171,7 @@
     "bearerToken": "Bearer token (optional)",
     "bearerTokenHint": "When set, Claude Code must send the token as Authorization header. Empty = no authentication.",
     "bearerTokenPlaceholder": "No token",
+    "toggleTokenVisibility": "Show/hide token",
     "tokenDisabledWarning": "Warning: without a token, any local application can start agents through the MCP endpoint. Enable a token when possible.",
     "defaultPermission": "Default permission mode",
     "maxAgents": "Max. concurrent agents",

@@ -6,7 +6,7 @@ import type { AgentRole, AgentStatus, PermissionMode } from "../types/api";
 import { stopAgent } from "../lib/tauri";
 import { MiniBadge, shortId, STATUS_DOT } from "./badges";
 import ConfirmDialog from "./ConfirmDialog";
-import { TriangleAlert } from "lucide-react";
+import { ChevronDown, ChevronRight, Square, TriangleAlert } from "lucide-react";
 
 interface AgentMeta {
   agent_id: string;
@@ -92,7 +92,7 @@ function AgentRow({
             onClick={() => onToggle(agent.agent_id)}
             className="w-5 shrink-0 rounded text-zinc-500 hover:bg-zinc-200 dark:hover:bg-zinc-700"
           >
-            {expanded ? "▾" : "▸"}
+            {expanded ? <ChevronDown size={14} strokeWidth={1.75} aria-hidden /> : <ChevronRight size={14} strokeWidth={1.75} aria-hidden />}
           </button>
         ) : (
           <span className="w-5 shrink-0" aria-hidden />
@@ -147,7 +147,7 @@ function AgentRow({
             }
             className="shrink-0 rounded px-1.5 py-0.5 text-xs font-bold text-danger-text opacity-0 hover:bg-danger/10 group-focus-within:opacity-100 group-hover:opacity-100 focus-visible:opacity-100 dark:text-danger-text"
           >
-            ■
+            <Square size={12} strokeWidth={1.75} className="fill-current" aria-hidden />
           </button>
         ) : null}
       </div>
@@ -342,9 +342,6 @@ export default function AgentTree() {
 
   return (
     <section aria-label={t("tree.teams")} className="flex min-h-0 flex-1 flex-col">
-      <h2 className="px-3 pb-1 pt-2 text-xs font-bold uppercase tracking-wider text-zinc-500 dark:text-fg-muted">
-        {t("tree.teams")}
-      </h2>
       <div
         role="tree"
         aria-label={t("tree.teams")}

@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
+import { X } from "lucide-react";
 import { useAppStore, type ToastItem } from "../stores/useAppStore";
 
 function ToastCard({ toast }: { toast: ToastItem }) {
@@ -55,7 +56,7 @@ function ToastCard({ toast }: { toast: ToastItem }) {
         className="shrink-0 rounded px-1"
         onClick={() => dismissToast(toast.id)}
       >
-        ×
+        <X size={14} strokeWidth={1.75} aria-hidden />
       </button>
     </div>
   );

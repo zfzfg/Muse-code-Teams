@@ -3,7 +3,7 @@ import { useTranslation } from "react-i18next";
 import { useAppStore } from "../stores/useAppStore";
 import { testMusePath } from "../lib/tauri";
 import type { AppSettings, PermissionMode } from "../types/api";
-import { TriangleAlert } from "lucide-react";
+import { Eye, EyeOff, TriangleAlert } from "lucide-react";
 
 const PERMISSIONS: PermissionMode[] = ["full-access", "auto", "supervised"];
 
@@ -148,8 +148,9 @@ export default function SettingsPage() {
                 onClick={() => setShowToken((v) => !v)}
                 className="shrink-0 rounded-md border border-zinc-300 px-3 py-2 text-sm hover:bg-zinc-100 dark:border-zinc-700 dark:hover:bg-zinc-800"
                 aria-pressed={showToken}
+                aria-label={t("settings.toggleTokenVisibility")}
               >
-                {showToken ? "🙈" : "👁"}
+                {showToken ? <EyeOff size={16} strokeWidth={1.75} aria-hidden /> : <Eye size={16} strokeWidth={1.75} aria-hidden />}
               </button>
             </div>
             <p className={hintCls}>{t("settings.bearerTokenHint")}</p>

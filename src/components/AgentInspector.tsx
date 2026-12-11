@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { toast, useAppStore } from "../stores/useAppStore";
-import { TriangleAlert } from "lucide-react";
+import { ChevronDown, ChevronRight, TriangleAlert } from "lucide-react";
 import { steerAgent, stopAgent } from "../lib/tauri";
 import { MiniBadge, StatusPill } from "./badges";
 
@@ -16,6 +16,9 @@ export default function AgentInspector() {
     return id ? s.agents[id] ?? null : null;
   });
   const loadAll = useAppStore((s) => s.loadAll);
+  const agentCount = useAppStore((s) => Object.keys(s.agents).length);
+  const setConnectOpen = useAppStore((s) => s.setConnectOpen);
+  const setSpawnSheet = useAppStore((s) => s.setSpawnSheet);
   const [steerText, setSteerText] = useState("");
   const [sending, setSending] = useState(false);
   const [actionError, setActionError] = useState<string | null>(null);
@@ -28,8 +31,34 @@ export default function AgentInspector() {
   }, [agent?.output, agent?.agent_id]);
 
   if (!agent) {
+    if (agentCount === 0) {
+      return (
+        <div className="flex flex-1 items-center justify-center p-8">
+          <div className="max-w-sm text-center">
+            <h2 className="text-lg font-bold">{t("dashboard.emptyTitle")}</h2>
+            <p className="mt-2 text-sm text-zinc-500 dark:text-zinc-400">{t("tree.noAgentsHint")}</p>
+            <div className="mt-4 flex flex-col gap-2">
+              <button
+                type="button"
+                onClick={() => setConnectOpen(true)}
+                className="rounded-md bg-accent px-4 py-2 text-sm font-medium text-white hover:bg-accent/90"
+              >
+                {t("header.connectClaude")}
+              </button>
+              <button
+                type="button"
+                onClick={() => setSpawnSheet("agent")}
+                className="rounded-md border border-zinc-300 px-4 py-2 text-sm font-medium hover:bg-zinc-100 dark:border-zinc-700 dark:hover:bg-zinc-800"
+              >
+                {t("dashboard.startManually")}
+              </button>
+            </div>
+          </div>
+        </div>
+      );
+    }
     return (
-      <div className="flex flex-1 items-center justify-center p-8 text-center text-sm text-zinc-500 dark:text-fg-muted">
+      <div className="flex flex-1 items-center justify-center p-8 text-center text-sm text-zinc-500 dark:text-zinc-400">
         {t("inspector.selectAgent")}
       </div>
     );
@@ -201,7 +230,7 @@ export default function AgentInspector() {
               aria-expanded={reasoningOpen}
               className="text-xs font-semibold uppercase tracking-wide text-fg-muted hover:text-zinc-600 dark:hover:text-zinc-300"
             >
-              {reasoningOpen ? "▾" : "▸"} {t("inspector.reasoning")}
+              {reasoningOpen ? <ChevronDown size={14} strokeWidth={1.75} aria-hidden className="inline" /> : <ChevronRight size={14} strokeWidth={1.75} aria-hidden className="inline" />} {t("inspector.reasoning")}
             </button>
             {reasoningOpen ? (
               <pre className="mt-1 whitespace-pre-wrap rounded-md bg-reasoning-bg p-3 font-mono text-xs leading-relaxed text-reasoning">

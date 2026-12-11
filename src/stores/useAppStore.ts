@@ -74,6 +74,7 @@ interface AppStore {
   toasts: ToastItem[];
   spawnSheet: "agent" | "delegate" | null;
   helpOpen: boolean;
+  sidebarCollapsed: boolean;
 
   loadAll: () => Promise<void>;
   refreshPending: () => Promise<void>;
@@ -91,6 +92,8 @@ interface AppStore {
   dismissToast: (id: number) => void;
   setSpawnSheet: (sheet: "agent" | "delegate" | null) => void;
   setHelpOpen: (open: boolean) => void;
+  setSidebarCollapsed: (collapsed: boolean) => void;
+  toggleSidebar: () => void;
   toggleMcp: () => Promise<void>;
   setTheme: (theme: "dark" | "light" | "system") => Promise<void>;
   setUiLanguage: (lang: AppLanguage) => Promise<void>;
@@ -160,6 +163,7 @@ export const useAppStore = create<AppStore>((set, get) => ({
   toasts: [],
   spawnSheet: null,
   helpOpen: false,
+  sidebarCollapsed: false,
 
   loadAll: async () => {
     set({ loading: true, error: null });
@@ -357,6 +361,8 @@ export const useAppStore = create<AppStore>((set, get) => ({
 
   setSpawnSheet: (sheet) => set({ spawnSheet: sheet }),
   setHelpOpen: (open) => set({ helpOpen: open }),
+  setSidebarCollapsed: (collapsed) => set({ sidebarCollapsed: collapsed }),
+  toggleSidebar: () => set((s) => ({ sidebarCollapsed: !s.sidebarCollapsed })),
 
   selectAgent: (id) => set({ selectedAgentId: id }),
   setPage: (page) => set({ page }),
