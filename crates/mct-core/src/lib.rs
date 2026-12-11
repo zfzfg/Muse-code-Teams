@@ -12,7 +12,7 @@ pub use approvals::ApprovalQueue;
 pub use manager::{SpawnAgentRequest, TeamManager, DEFAULT_EFFORT};
 pub use models::{
     pick_choice, AgentDelta, AgentRole, AgentSnapshot, AgentStatus, ApprovalItem, AuditEntry,
-    CoreEvent, PermissionMode, Team,
+    CoreEvent, PermissionMode, Team, TimelineItem,
 };
 pub use orchestrator::{
     DelegateRequest, DelegationContext, DelegationHandle, DelegationRegistry, OrchestrationReport,

@@ -1,12 +1,32 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
+import {
+  ArrowDown,
+  Check,
+  Copy,
+  FolderOpen,
+  LoaderCircle,
+  TriangleAlert,
+  X,
+} from "lucide-react";
 import { toast, useAppStore } from "../stores/useAppStore";
-import { ChevronDown, ChevronRight, TriangleAlert } from "lucide-react";
-import { steerAgent, stopAgent } from "../lib/tauri";
+import { openWorkspace, steerAgent, stopAgent } from "../lib/tauri";
 import { MiniBadge, StatusPill } from "./badges";
+import type { TimelineItem } from "../types/api";
+import i18n from "../i18n";
 
-function formatNumber(value: number | null): string {
-  return value === null ? "—" : new Intl.NumberFormat().format(value);
+function formatNumber(value: number | null, locale?: string): string {
+  return value === null ? "—" : new Intl.NumberFormat(locale).format(value);
+}
+
+function ToolStatusIcon({ status }: { status: string | null }) {
+  if (status && /fail|error/i.test(status)) {
+    return <X size={14} strokeWidth={1.75} className="shrink-0 text-danger-text" aria-hidden />;
+  }
+  if (status && /complet|success|done|ok/i.test(status)) {
+    return <Check size={14} strokeWidth={1.75} className="shrink-0 text-live" aria-hidden />;
+  }
+  return <LoaderCircle size={14} strokeWidth={1.75} className="shrink-0 text-fg-muted" aria-hidden />;
 }
 
 export default function AgentInspector() {
@@ -19,16 +39,73 @@ export default function AgentInspector() {
   const agentCount = useAppStore((s) => Object.keys(s.agents).length);
   const setConnectOpen = useAppStore((s) => s.setConnectOpen);
   const setSpawnSheet = useAppStore((s) => s.setSpawnSheet);
+  const setPage = useAppStore((s) => s.setPage);
   const [steerText, setSteerText] = useState("");
   const [sending, setSending] = useState(false);
   const [actionError, setActionError] = useState<string | null>(null);
-  const [reasoningOpen, setReasoningOpen] = useState(true);
-  const outputRef = useRef<HTMLPreElement>(null);
+  const scrollRef = useRef<HTMLDivElement>(null);
+  const stickRef = useRef(true);
+  const [showNew, setShowNew] = useState(false);
+
+  const items = useMemo<TimelineItem[]>(() => {
+    if (!agent) return [];
+    if (agent.timeline && agent.timeline.length > 0) return agent.timeline;
+    // Legacy fallback for snapshots without a timeline (demo/history).
+    const out: TimelineItem[] = [];
+    if (agent.reasoning) {
+      out.push({
+        id: "legacy-reasoning",
+        kind: "reasoning",
+        text: agent.reasoning,
+        status: null,
+        name: null,
+        summary: null,
+        at: agent.created_at,
+      });
+    }
+    for (const tool of agent.tool_calls) {
+      out.push({
+        id: tool.item_id,
+        kind: "tool",
+        text: "",
+        status: tool.status,
+        name: tool.name,
+        summary: tool.summary,
+        at: agent.created_at,
+      });
+    }
+    if (agent.output) {
+      out.push({
+        id: "legacy-output",
+        kind: "output",
+        text: agent.output,
+        status: null,
+        name: null,
+        summary: null,
+        at: agent.created_at,
+      });
+    }
+    return out;
+  }, [agent]);
+
+  // Stick-to-bottom: only follow new output while the user is within
+  // 48 px of the end; otherwise offer a jump button (AP-11).
+  useEffect(() => {
+    stickRef.current = true;
+    setShowNew(false);
+    const el = scrollRef.current;
+    if (el) el.scrollTop = el.scrollHeight;
+  }, [agent?.agent_id]);
 
   useEffect(() => {
-    const el = outputRef.current;
-    if (el) el.scrollTop = el.scrollHeight;
-  }, [agent?.output, agent?.agent_id]);
+    const el = scrollRef.current;
+    if (!el) return;
+    if (stickRef.current) {
+      el.scrollTop = el.scrollHeight;
+    } else {
+      setShowNew(true);
+    }
+  }, [items, agent?.output, agent?.reasoning]);
 
   if (!agent) {
     if (agentCount === 0) {
@@ -68,6 +145,7 @@ export default function AgentInspector() {
     agent.context_used !== null && agent.context_window !== null && agent.context_window > 0
       ? Math.min(100, Math.round((agent.context_used / agent.context_window) * 100))
       : null;
+  const contextFull = contextPct !== null && contextPct > 80;
 
   const handleSteer = async () => {
     const message = steerText.trim();
@@ -98,17 +176,66 @@ export default function AgentInspector() {
     }
   };
 
+  const copyText = async (text: string) => {
+    try {
+      await navigator.clipboard.writeText(text);
+      toast.success(t("dialog.copied"));
+    } catch {
+      toast.error(t("dialog.copyFailed"));
+    }
+  };
+
+  const handleOpenWorkspace = () => {
+    void openWorkspace(agent.workspace).catch((err) =>
+      toast.error(
+        t("errors.actionFailed", {
+          action: t("inspector.openInExplorer"),
+          message: err instanceof Error ? err.message : String(err),
+        }),
+      ),
+    );
+  };
+
+  const onScroll = () => {
+    const el = scrollRef.current;
+    if (!el) return;
+    const distance = el.scrollHeight - el.scrollTop - el.clientHeight;
+    stickRef.current = distance < 48;
+    if (stickRef.current) setShowNew(false);
+  };
+
+  const jumpToBottom = () => {
+    stickRef.current = true;
+    setShowNew(false);
+    const el = scrollRef.current;
+    if (el) el.scrollTop = el.scrollHeight;
+  };
+
   const isTerminal = ["completed", "failed", "stopped"].includes(agent.status);
 
   return (
     <div className="flex min-h-0 flex-1 flex-col">
-      <div className="border-b border-zinc-200 px-4 py-3 dark:border-zinc-800">
+      <div className="border-b border-border px-4 py-3">
         <div className="flex flex-wrap items-center gap-2">
           <span className="rounded bg-zinc-200 px-2 py-0.5 text-xs font-bold uppercase dark:bg-zinc-700">
             {t(`role.${agent.role}`)}
           </span>
           <StatusPill status={agent.status} />
-          <span className="font-mono text-xs text-fg-muted">{agent.session_id}</span>
+          <span className="font-medium">{agent.model_id ?? "—"}</span>
+          {agent.provider_id ? <MiniBadge>{agent.provider_id}</MiniBadge> : null}
+          {agent.reasoning_effort ? <MiniBadge>{agent.reasoning_effort}</MiniBadge> : null}
+          <span
+            className={`inline-flex items-center gap-1.5 text-sm ${
+              agent.permission_mode === "full-access" ? "font-semibold text-danger-text" : ""
+            }`}
+          >
+            {t(`permission.${agent.permission_mode}`)}
+            {agent.permission_mode === "full-access" ? (
+              <span title={t("permission.fullDesc")}>
+                <TriangleAlert size={14} strokeWidth={1.75} aria-label={t("permission.full-access")} />
+              </span>
+            ) : null}
+          </span>
           {!isTerminal ? (
             <button
               type="button"
@@ -120,48 +247,34 @@ export default function AgentInspector() {
           ) : null}
         </div>
 
-        <dl className="mt-3 grid grid-cols-2 gap-x-6 gap-y-2 text-sm md:grid-cols-3">
-          <div>
-            <dt className="text-xs uppercase tracking-wide text-fg-muted">{t("inspector.model")}</dt>
-            <dd className="flex items-center gap-1.5">
-              <span className="font-medium">{agent.model_id ?? "—"}</span>
-              {agent.provider_id ? <MiniBadge>{agent.provider_id}</MiniBadge> : null}
-            </dd>
-          </div>
-          <div>
-            <dt className="text-xs uppercase tracking-wide text-fg-muted">{t("inspector.effort")}</dt>
-            <dd>{agent.reasoning_effort ?? "—"}</dd>
-          </div>
-          <div>
-            <dt className="text-xs uppercase tracking-wide text-fg-muted">{t("inspector.permission")}</dt>
-            <dd className="flex items-center gap-1.5">
-              <span className={agent.permission_mode === "full-access" ? "font-semibold text-danger-text" : ""}>
-                {t(`permission.${agent.permission_mode}`)}
-              </span>
-              {agent.permission_mode === "full-access" ? (
-                <span title={t("permission.fullDesc")} className="text-danger-text">
-                  <TriangleAlert size={14} strokeWidth={1.75} aria-label={t("permission.full-access")} />
-                </span>
-              ) : null}
-            </dd>
-          </div>
-          <div className="md:col-span-2">
-            <dt className="text-xs uppercase tracking-wide text-fg-muted">{t("inspector.workspace")}</dt>
-            <dd className="truncate font-mono text-xs" title={agent.workspace}>{agent.workspace}</dd>
-          </div>
-          <div>
-            <dt className="text-xs uppercase tracking-wide text-fg-muted">{t("inspector.created")}</dt>
-            <dd className="text-xs">{new Date(agent.created_at).toLocaleString()}</dd>
-          </div>
-        </dl>
+        <div className="mt-2 flex items-center gap-2 text-sm">
+          <span className="shrink-0 text-xs font-semibold text-fg-muted">{t("inspector.workspace")}</span>
+          <span className="min-w-0 flex-1 truncate font-mono text-xs" title={agent.workspace}>
+            {agent.workspace}
+          </span>
+          <button
+            type="button"
+            onClick={handleOpenWorkspace}
+            className="inline-flex shrink-0 items-center gap-1.5 rounded-md border border-zinc-300 px-2 py-1 text-xs font-medium hover:bg-zinc-100 dark:border-zinc-700 dark:hover:bg-zinc-800"
+          >
+            <FolderOpen size={14} strokeWidth={1.75} aria-hidden />
+            {t("inspector.openInExplorer")}
+          </button>
+        </div>
 
         <div className="mt-3 grid gap-3 md:grid-cols-2">
           <div>
-            <div className="mb-1 flex items-center justify-between text-xs text-zinc-500 dark:text-fg-muted">
-              <span className="font-semibold uppercase tracking-wide">{t("inspector.context")}</span>
-              <span>
-                {formatNumber(agent.context_used)} / {formatNumber(agent.context_window)}
+            <div className="mb-1 flex items-center justify-between text-xs text-fg-muted">
+              <span className="font-semibold">{t("inspector.context")}</span>
+              <span className="tabular-nums">
+                {formatNumber(agent.context_used, i18n.language)} /{" "}
+                {formatNumber(agent.context_window, i18n.language)}
                 {contextPct !== null ? ` (${contextPct}%)` : ""}
+                {contextFull ? (
+                  <span className="ml-2 font-semibold text-danger-text">
+                    {t("inspector.contextAlmostFull")}
+                  </span>
+                ) : null}
               </span>
             </div>
             <div
@@ -170,12 +283,11 @@ export default function AgentInspector() {
               aria-valuenow={contextPct ?? 0}
               aria-valuemin={0}
               aria-valuemax={100}
+              aria-label={t("inspector.context")}
             >
               <div
                 className={`mct-context-bar h-full w-full rounded-full ${
-                  contextPct !== null && contextPct > 80
-                    ? "bg-danger"
-                    : "bg-accent"
+                  contextFull ? "bg-danger" : "bg-accent"
                 }`}
                 style={{
                   transform: `scaleX(${(contextPct ?? 0) / 100})`,
@@ -184,100 +296,160 @@ export default function AgentInspector() {
               />
             </div>
           </div>
-          <div className="flex items-end gap-4 text-sm">
+          <div className="flex items-end gap-4 text-sm tabular-nums">
             <span>
-              <span className="text-xs uppercase tracking-wide text-fg-muted">{t("inspector.inputTokens")}: </span>
-              {formatNumber(agent.input_tokens)}
+              <span className="text-xs font-semibold text-fg-muted">{t("inspector.inputTokens")}: </span>
+              {formatNumber(agent.input_tokens, i18n.language)}
             </span>
             <span>
-              <span className="text-xs uppercase tracking-wide text-fg-muted">{t("inspector.outputTokens")}: </span>
-              {formatNumber(agent.output_tokens)}
+              <span className="text-xs font-semibold text-fg-muted">{t("inspector.outputTokens")}: </span>
+              {formatNumber(agent.output_tokens, i18n.language)}
             </span>
             <span>
-              <span className="text-xs uppercase tracking-wide text-fg-muted">{t("inspector.totalTokens")}: </span>
-              {formatNumber(agent.total_tokens)}
+              <span className="text-xs font-semibold text-fg-muted">{t("inspector.totalTokens")}: </span>
+              {formatNumber(agent.total_tokens, i18n.language)}
             </span>
           </div>
         </div>
 
         <details className="mt-3 text-sm">
-          <summary className="cursor-pointer text-xs font-semibold uppercase tracking-wide text-fg-muted">
+          <summary className="cursor-pointer text-xs font-semibold text-fg-muted">
             {t("inspector.prompt")}
           </summary>
-          <p className="mt-1 whitespace-pre-wrap rounded bg-zinc-50 p-2 text-sm dark:bg-zinc-900">{agent.prompt}</p>
-        </details>
-
-        {agent.error ? (
-          <div className="mt-3 rounded-md border border-red-300 bg-red-50 px-3 py-2 text-sm text-red-800 dark:border-red-900 dark:bg-red-950/60 dark:text-red-200" role="alert">
-            <span className="font-semibold">{t("inspector.error")}: </span>
-            {agent.error}
-          </div>
-        ) : null}
-        {agent.result_summary ? (
-          <div className="mt-3 rounded-md border border-zinc-200 bg-zinc-50 px-3 py-2 text-sm dark:border-zinc-800 dark:bg-zinc-900">
-            <span className="font-semibold">{t("inspector.resultSummary")}: </span>
-            {agent.result_summary}
-          </div>
-        ) : null}
-      </div>
-
-      <div className="nice-scroll min-h-0 flex-1 overflow-y-auto px-4 py-3">
-        {agent.reasoning ? (
-          <div className="mb-4">
+          <div className="mt-1 rounded bg-zinc-50 p-2 dark:bg-zinc-900">
+            <p className="whitespace-pre-wrap text-sm">{agent.prompt}</p>
             <button
               type="button"
-              onClick={() => setReasoningOpen((v) => !v)}
-              aria-expanded={reasoningOpen}
-              className="text-xs font-semibold uppercase tracking-wide text-fg-muted hover:text-zinc-600 dark:hover:text-zinc-300"
+              onClick={() => void copyText(agent.prompt)}
+              className="mt-2 inline-flex items-center gap-1.5 rounded-md border border-zinc-300 px-2 py-1 text-xs font-medium hover:bg-zinc-100 dark:border-zinc-700 dark:hover:bg-zinc-800"
             >
-              {reasoningOpen ? <ChevronDown size={14} strokeWidth={1.75} aria-hidden className="inline" /> : <ChevronRight size={14} strokeWidth={1.75} aria-hidden className="inline" />} {t("inspector.reasoning")}
+              <Copy size={14} strokeWidth={1.75} aria-hidden />
+              {t("inspector.copy")}
             </button>
-            {reasoningOpen ? (
-              <pre className="mt-1 whitespace-pre-wrap rounded-md bg-reasoning-bg p-3 font-mono text-xs leading-relaxed text-reasoning">
-                {agent.reasoning}
-              </pre>
-            ) : null}
           </div>
-        ) : null}
+        </details>
 
-        <h3 className="mb-1 text-xs font-semibold uppercase tracking-wide text-fg-muted">
-          {t("inspector.output")}
-        </h3>
-        <pre
-          ref={outputRef}
-          className="nice-scroll max-h-[45vh] overflow-y-auto whitespace-pre-wrap rounded-md bg-zinc-50 p-3 font-mono text-[13px] leading-relaxed dark:bg-zinc-900"
-        >
-          {agent.output || "—"}
-        </pre>
-
-        <h3 className="mb-1 mt-4 text-xs font-semibold uppercase tracking-wide text-fg-muted">
-          {t("inspector.toolCalls")}
-        </h3>
-        {agent.tool_calls.length === 0 ? (
-          <p className="text-sm text-zinc-500 dark:text-fg-muted">{t("inspector.noToolCalls")}</p>
-        ) : (
-          <ul className="space-y-1.5">
-            {agent.tool_calls.map((tool) => (
-              <li
-                key={tool.item_id}
-                className="flex items-center gap-2 rounded-md border border-zinc-200 bg-white px-2.5 py-1.5 text-sm dark:border-zinc-800 dark:bg-zinc-900"
-              >
-                <span className="font-mono text-xs font-semibold">{tool.name ?? "tool"}</span>
-                {tool.status ? <MiniBadge>{tool.status}</MiniBadge> : null}
-                {tool.summary ? <span className="truncate text-xs text-zinc-500 dark:text-fg-muted">{tool.summary}</span> : null}
-              </li>
-            ))}
-          </ul>
-        )}
+        <details className="mt-2 text-sm">
+          <summary className="cursor-pointer text-xs font-semibold text-fg-muted">
+            {t("inspector.details")}
+          </summary>
+          <div className="mt-1 flex flex-wrap items-center gap-2">
+            <span className="text-xs font-semibold text-fg-muted">{t("inspector.session")}:</span>
+            <code className="break-all font-mono text-xs">{agent.session_id}</code>
+            <button
+              type="button"
+              onClick={() => void copyText(agent.session_id)}
+              aria-label={t("inspector.copy")}
+              className="inline-flex items-center gap-1 rounded-md border border-zinc-300 px-1.5 py-1 text-xs hover:bg-zinc-100 dark:border-zinc-700 dark:hover:bg-zinc-800"
+            >
+              <Copy size={14} strokeWidth={1.75} aria-hidden />
+            </button>
+            <span className="text-xs text-fg-muted">
+              {t("inspector.created")}:{" "}
+              {new Intl.DateTimeFormat(i18n.language, { dateStyle: "medium", timeStyle: "medium" }).format(
+                new Date(agent.created_at),
+              )}
+            </span>
+          </div>
+        </details>
       </div>
 
-      <div className="border-t border-zinc-200 px-4 py-3 dark:border-zinc-800">
+      <div className="relative flex min-h-0 flex-1 flex-col">
+        <div
+          ref={scrollRef}
+          onScroll={onScroll}
+          className="nice-scroll min-h-0 flex-1 overflow-y-auto px-4 py-3"
+        >
+          {agent.result_summary ? (
+            <div className="mb-3 rounded-md border border-border bg-zinc-50 px-3 py-2 text-sm dark:bg-zinc-900" role="status">
+              <span className="font-semibold">{t("inspector.resultSummary")}: </span>
+              {agent.result_summary}
+            </div>
+          ) : null}
+          {agent.error ? (
+            <div
+              className="mb-3 rounded-md border border-danger/40 bg-danger/10 px-3 py-2 text-sm"
+              role="alert"
+            >
+              <span className="font-semibold text-danger-text">{t("inspector.error")}: </span>
+              <span>{agent.error}</span>
+              <span className="mt-1 flex flex-wrap items-center gap-2">
+                <span>{t("inspector.errorActionHint")}</span>
+                <button
+                  type="button"
+                  onClick={() => setPage("settings")}
+                  className="font-semibold text-accent-text underline"
+                >
+                  {t("nav.settings")}
+                </button>
+              </span>
+            </div>
+          ) : null}
+
+          {items.length === 0 ? (
+            <p className="text-sm text-fg-muted">—</p>
+          ) : (
+            <div className="space-y-3">
+              {items.map((item) =>
+                item.kind === "reasoning" ? (
+                  <details key={item.id} className="rounded-md bg-reasoning-bg">
+                    <summary className="cursor-pointer px-3 py-2 text-xs font-semibold text-reasoning">
+                      {t("inspector.reasoning")} ·{" "}
+                      {formatNumber(item.text.length, i18n.language)} {t("inspector.characters")}
+                    </summary>
+                    <pre className="whitespace-pre-wrap break-words px-3 pb-3 font-mono text-[13px] leading-[1.55] text-reasoning">
+                      {item.text}
+                    </pre>
+                  </details>
+                ) : item.kind === "tool" ? (
+                  <details key={item.id} className="rounded-md border border-border bg-panel">
+                    <summary className="flex cursor-pointer items-center gap-2 px-3 py-2 text-sm">
+                      <ToolStatusIcon status={item.status} />
+                      <span className="font-mono text-xs font-semibold">{item.name ?? "tool"}</span>
+                      {item.summary ? (
+                        <span className="min-w-0 flex-1 truncate text-xs text-fg-muted">{item.summary}</span>
+                      ) : null}
+                      {item.status ? <MiniBadge>{item.status}</MiniBadge> : null}
+                    </summary>
+                    <div className="px-3 pb-3 text-xs text-fg-muted">
+                      {item.summary ?? "—"}
+                      {item.text ? <pre className="mt-1 whitespace-pre-wrap font-mono">{item.text}</pre> : null}
+                    </div>
+                  </details>
+                ) : (
+                  <div
+                    key={item.id}
+                    className="whitespace-pre-wrap break-words font-mono text-[13px] leading-[1.55]"
+                  >
+                    {item.text}
+                  </div>
+                ),
+              )}
+            </div>
+          )}
+        </div>
+
+        {showNew && !stickRef.current ? (
+          <button
+            type="button"
+            onClick={jumpToBottom}
+            className="absolute bottom-3 left-1/2 flex -translate-x-1/2 items-center gap-1.5 rounded-full bg-zinc-900 px-3 py-1.5 text-xs font-medium text-white shadow-lg transition-opacity duration-[160ms] dark:bg-zinc-100 dark:text-zinc-900"
+          >
+            <ArrowDown size={14} strokeWidth={1.75} aria-hidden />
+            {t("inspector.newOutput")}
+          </button>
+        ) : null}
+      </div>
+
+      <div className="border-t border-border px-4 py-3">
         {actionError ? (
-          <p className="mb-2 rounded bg-red-50 px-2.5 py-1.5 text-sm text-danger-text dark:bg-red-950/60 dark:text-danger-text" role="alert">
+          <p className="mb-2 rounded bg-danger/10 px-2.5 py-1.5 text-sm text-danger-text" role="alert">
             {actionError}
           </p>
         ) : null}
-        <label className="sr-only" htmlFor="steer-input">{t("inspector.steerPlaceholder")}</label>
+        <label className="sr-only" htmlFor="steer-input">
+          {t("inspector.steerPlaceholder")}
+        </label>
         <div className="flex gap-2">
           <textarea
             id="steer-input"
@@ -290,7 +462,6 @@ export default function AgentInspector() {
               el.style.height = `${Math.min(el.scrollHeight, 144)}px`;
             }}
             onKeyDown={(e) => {
-              // Enter sends, Shift+Enter inserts a newline.
               if (e.key === "Enter" && !e.shiftKey) {
                 e.preventDefault();
                 void handleSteer();

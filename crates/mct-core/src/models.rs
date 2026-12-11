@@ -138,6 +138,24 @@ pub struct ToolCallRecord {
     pub summary: Option<String>,
 }
 
+/// One entry in an agent's chronological timeline (AP-11):
+/// reasoning, output and tool items in the order they happened.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct TimelineItem {
+    pub id: String,
+    /// `reasoning` | `output` | `tool`
+    pub kind: String,
+    #[serde(default)]
+    pub text: String,
+    #[serde(default)]
+    pub status: Option<String>,
+    #[serde(default)]
+    pub name: Option<String>,
+    #[serde(default)]
+    pub summary: Option<String>,
+    pub at: String,
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct AgentSnapshot {
     pub agent_id: String,
@@ -162,6 +180,8 @@ pub struct AgentSnapshot {
     pub reasoning: String,
     #[serde(default)]
     pub tool_calls: Vec<ToolCallRecord>,
+    #[serde(default)]
+    pub timeline: Vec<TimelineItem>,
     #[serde(default)]
     pub input_tokens: Option<i64>,
     #[serde(default)]

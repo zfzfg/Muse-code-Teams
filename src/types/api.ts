@@ -33,6 +33,16 @@ export interface Team {
   created_at: string;
 }
 
+export interface TimelineItem {
+  id: string;
+  kind: string;
+  text: string;
+  status: string | null;
+  name: string | null;
+  summary: string | null;
+  at: string;
+}
+
 export interface ToolCallRecord {
   item_id: string;
   name: string | null;
@@ -56,6 +66,7 @@ export interface AgentSnapshot {
   output: string;
   reasoning: string;
   tool_calls: ToolCallRecord[];
+  timeline: TimelineItem[];
   input_tokens: number | null;
   output_tokens: number | null;
   total_tokens: number | null;

@@ -87,6 +87,11 @@ const demoAgents: AppStateDto["agents"] = [
     tool_calls: [
       { item_id: "t1", name: "mct_spawn_agent", status: "completed", summary: "Worker gestartet" },
     ],
+    timeline: [
+      { id: "r1", kind: "reasoning", text: "Zuerst die Aufgabe zerlegen, dann Worker zuweisen.\n", status: null, name: null, summary: null, at: now() },
+      { id: "t1", kind: "tool", text: "", status: "completed", name: "mct_spawn_agent", summary: "Worker gestartet", at: now() },
+      { id: "o1", kind: "output", text: "Ich plane zwei Worker-Schritte und starte sie parallel.\n", status: null, name: null, summary: null, at: now() },
+    ],
     input_tokens: 1200,
     output_tokens: 340,
     total_tokens: 1540,
@@ -115,6 +120,7 @@ const demoAgents: AppStateDto["agents"] = [
     output: "Projektstruktur wird analysiert …\n",
     reasoning: "",
     tool_calls: [],
+    timeline: [],
     input_tokens: 640,
     output_tokens: 120,
     total_tokens: 760,
@@ -238,6 +244,7 @@ export async function spawnAgentUi(request: SpawnUiRequest): Promise<AppStateDto
       output: "",
       reasoning: "",
       tool_calls: [],
+      timeline: [],
       created_at: now(),
       updated_at: now(),
       finished_at: null,
@@ -346,6 +353,11 @@ export async function delegateOrchestrationUi(request: DelegateUiRequest) {
     return { team_id: demoId(), orchestrator_agent_id: demoId(), orchestrator: demoAgents[0] };
   }
   return invoke("delegate_orchestration_ui", { request });
+}
+
+export async function openWorkspace(path: string): Promise<void> {
+  if (!isTauri) return;
+  return invoke<void>("open_workspace", { path });
 }
 
 export async function getAgent(agentId: string): Promise<AppStateDto["agents"][number] | null> {

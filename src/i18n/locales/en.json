@@ -90,7 +90,14 @@
     "steerHint": "Running agent: immediate steering. Completed agent: starts a follow-up turn.",
     "stopAgent": "Stop agent",
     "error": "Error",
-    "resultSummary": "Result"
+    "resultSummary": "Result",
+    "openInExplorer": "Open in Explorer",
+    "details": "Details",
+    "copy": "Copy",
+    "contextAlmostFull": "almost full",
+    "newOutput": "New output",
+    "characters": "characters",
+    "errorActionHint": "Check the message – for example the Muse CLI path in Settings:"
   },
   "spawn": {
     "title": "Start a new agent",

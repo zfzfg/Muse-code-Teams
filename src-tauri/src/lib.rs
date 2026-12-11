@@ -485,6 +485,25 @@ async fn save_settings(
 }
 
 #[tauri::command]
+async fn open_workspace(path: String) -> CmdResult<()> {
+    let dir = PathBuf::from(&path);
+    if !dir.is_dir() {
+        return Err(format!("workspace does not exist: {path}"));
+    }
+    #[cfg(windows)]
+    let program = "explorer.exe";
+    #[cfg(target_os = "macos")]
+    let program = "open";
+    #[cfg(not(any(windows, target_os = "macos")))]
+    let program = "xdg-open";
+    std::process::Command::new(program)
+        .arg(&dir)
+        .spawn()
+        .map_err(|e| format!("failed to open workspace {path}: {e}"))?;
+    Ok(())
+}
+
+#[tauri::command]
 async fn test_muse_path(path: Option<String>) -> CmdResult<MusePathProbe> {
     let configured = path.filter(|s| !s.trim().is_empty());
     let binary = match mct_msp::locator::resolve_muse_binary(configured.as_deref()) {
@@ -670,6 +689,7 @@ pub fn run() {
             get_settings,
             save_settings,
             test_muse_path,
+            open_workspace,
             get_mcp_connect_info,
             delegate_orchestration_ui,
         ])

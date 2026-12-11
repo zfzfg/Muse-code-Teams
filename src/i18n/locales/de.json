@@ -90,7 +90,14 @@
     "steerHint": "Laufender Agent: sofortiges Steering. Abgeschlossener Agent: startet einen Folge-Turn.",
     "stopAgent": "Agent stoppen",
     "error": "Fehler",
-    "resultSummary": "Ergebnis"
+    "resultSummary": "Ergebnis",
+    "openInExplorer": "In Explorer öffnen",
+    "details": "Details",
+    "copy": "Kopieren",
+    "contextAlmostFull": "fast voll",
+    "newOutput": "Neue Ausgabe",
+    "characters": "Zeichen",
+    "errorActionHint": "Prüfe die Meldung – zum Beispiel den Pfad zur Muse-CLI in den Einstellungen:"
   },
   "spawn": {
     "title": "Neuen Agenten starten",

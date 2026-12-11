@@ -5,7 +5,8 @@
 use crate::approvals::ApprovalQueue;
 use crate::models::{
     now_rfc3339, AgentDelta, AgentRole, AgentSnapshot, AgentStatus, ApprovalChoiceView,
-    ApprovalItem, ApprovalStatus, CoreEvent, PermissionMode, Team, ToolCallRecord, UserInputItem,
+    ApprovalItem, ApprovalStatus, CoreEvent, PermissionMode, Team, TimelineItem, ToolCallRecord,
+    UserInputItem,
 };
 use crate::settings::{AppSettings, SharedSettings};
 use crate::storage::AuditStore;
@@ -404,6 +405,7 @@ impl TeamManager {
             output: String::new(),
             reasoning: String::new(),
             tool_calls: Vec::new(),
+            timeline: Vec::new(),
             input_tokens: None,
             output_tokens: None,
             total_tokens: None,
@@ -870,11 +872,21 @@ fn handle_notification(
                     // via update's closure return through a cell.
                     let mut status = AgentStatus::Running;
                     entry.update(|s| {
-                        if reasoning_field && field != "output" {
+                        let is_reasoning = reasoning_field && field != "output";
+                        if is_reasoning {
                             s.append_reasoning(delta);
                         } else {
                             s.append_output(delta);
                         }
+                        timeline_upsert(
+                            &mut s.timeline,
+                            item_id,
+                            if is_reasoning { "reasoning" } else { "output" },
+                            Some(delta),
+                            None,
+                            None,
+                            None,
+                        );
                         if matches!(s.status, AgentStatus::Starting) {
                             s.status = AgentStatus::Running;
                         }
@@ -918,12 +930,30 @@ fn handle_notification(
                     .unwrap_or(false);
                 if !streamed {
                     let kind = item_kind_of(item).unwrap_or_default();
+                    let timeline_id = item_id.clone().unwrap_or_default();
                     for (field, text) in item_text_parts(item) {
+                        let item_kind = if field == "output" || !is_reasoning_kind(&kind) {
+                            "output"
+                        } else {
+                            "reasoning"
+                        };
+                        let tid = timeline_id.clone();
                         entry.update(|s| {
-                            if field == "output" || !is_reasoning_kind(&kind) {
+                            if item_kind == "output" {
                                 s.append_output(&text);
                             } else {
                                 s.append_reasoning(&text);
+                            }
+                            if !tid.is_empty() {
+                                timeline_upsert(
+                                    &mut s.timeline,
+                                    &tid,
+                                    item_kind,
+                                    Some(&text),
+                                    None,
+                                    None,
+                                    None,
+                                );
                             }
                         });
                     }
@@ -1046,6 +1076,74 @@ fn handle_notification(
     }
 }
 
+const MAX_TIMELINE_ITEMS: usize = 500;
+const MAX_TIMELINE_ITEM_BYTES: usize = 64 * 1024;
+
+fn timeline_kind_of(kind: &str) -> &'static str {
+    if is_reasoning_kind(kind) {
+        "reasoning"
+    } else if kind.to_ascii_lowercase().contains("tool") {
+        "tool"
+    } else {
+        "output"
+    }
+}
+
+fn cap_front(text: &mut String, max_bytes: usize) {
+    if text.len() > max_bytes {
+        let mut cut = text.len() - max_bytes;
+        while cut < text.len() && !text.is_char_boundary(cut) {
+            cut += 1;
+        }
+        text.drain(..cut);
+    }
+}
+
+/// Insert or update one timeline entry; appended text keeps the
+/// existing position (chronology = first-seen order, AP-11).
+#[allow(clippy::too_many_arguments)]
+fn timeline_upsert(
+    timeline: &mut Vec<TimelineItem>,
+    id: &str,
+    kind: &str,
+    append: Option<&str>,
+    status: Option<String>,
+    name: Option<String>,
+    summary: Option<String>,
+) {
+    if let Some(existing) = timeline.iter_mut().find(|i| i.id == id) {
+        if let Some(text) = append {
+            existing.text.push_str(text);
+            cap_front(&mut existing.text, MAX_TIMELINE_ITEM_BYTES);
+        }
+        if status.is_some() {
+            existing.status = status;
+        }
+        if name.is_some() {
+            existing.name = name;
+        }
+        if summary.is_some() {
+            existing.summary = summary;
+        }
+        return;
+    }
+    let mut text = append.unwrap_or_default().to_string();
+    cap_front(&mut text, MAX_TIMELINE_ITEM_BYTES);
+    timeline.push(TimelineItem {
+        id: id.to_string(),
+        kind: kind.to_string(),
+        text,
+        status,
+        name,
+        summary,
+        at: now_rfc3339(),
+    });
+    if timeline.len() > MAX_TIMELINE_ITEMS {
+        let excess = timeline.len() - MAX_TIMELINE_ITEMS;
+        timeline.drain(..excess);
+    }
+}
+
 fn is_reasoning_kind(kind: &str) -> bool {
     let lower = kind.to_ascii_lowercase();
     lower.contains("reason") || lower.contains("thought") || lower.contains("thinking")
@@ -1075,7 +1173,22 @@ fn remember_item(entry: &AgentEntry, params: &Value, item: &Value) {
     });
     let kind = item_kind_of(item);
     if let (Some(id), Some(kind)) = (id, kind) {
-        entry.item_kinds.lock().unwrap().insert(id, kind);
+        let status = item
+            .get("status")
+            .or_else(|| item.get("state"))
+            .and_then(Value::as_str)
+            .map(str::to_string);
+        let name = item
+            .get("toolName")
+            .or_else(|| item.get("name"))
+            .or_else(|| item.get("tool").and_then(|t| t.get("name")))
+            .and_then(Value::as_str)
+            .map(str::to_string);
+        let timeline_kind = timeline_kind_of(&kind).to_string();
+        entry.item_kinds.lock().unwrap().insert(id.clone(), kind);
+        entry.update(|s| {
+            timeline_upsert(&mut s.timeline, &id, &timeline_kind, None, status, name, None);
+        });
     }
 }
 
@@ -1127,6 +1240,15 @@ fn record_tool_call(entry: &AgentEntry, item: &Value) {
             let excess = s.tool_calls.len() - 200;
             s.tool_calls.drain(..excess);
         }
+        timeline_upsert(
+            &mut s.timeline,
+            &item_id,
+            "tool",
+            None,
+            status.clone(),
+            name.clone(),
+            summary.clone(),
+        );
     });
 }
 
@@ -1331,6 +1453,22 @@ mod tests {
         assert_eq!(i, Some(10));
         assert_eq!(o, Some(4));
         assert_eq!(t, Some(14));
+    }
+
+    #[test]
+    fn timeline_upsert_appends_in_place_and_caps() {
+        let mut timeline: Vec<TimelineItem> = Vec::new();
+        timeline_upsert(&mut timeline, "a", "output", Some("hel"), None, None, None);
+        timeline_upsert(&mut timeline, "b", "tool", None, Some("running".into()), Some("shell".into()), None);
+        timeline_upsert(&mut timeline, "a", "output", Some("lo"), None, None, None);
+        assert_eq!(timeline.len(), 2);
+        assert_eq!(timeline[0].id, "a");
+        assert_eq!(timeline[0].text, "hello");
+        assert_eq!(timeline[1].kind, "tool");
+        for i in 0..600 {
+            timeline_upsert(&mut timeline, &format!("item-{i}"), "output", None, None, None, None);
+        }
+        assert_eq!(timeline.len(), MAX_TIMELINE_ITEMS);
     }
 
     #[test]
