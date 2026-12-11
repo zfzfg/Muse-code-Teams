@@ -1,5 +1,28 @@
 import { useTranslation } from "react-i18next";
+import { Check, Circle, Flag, LoaderCircle, Square, X } from "lucide-react";
 import type { AgentStatus } from "../types/api";
+
+/** Status conveyed by shape as well as color (AP-12): running is a
+ *  filled circle, starting a dashed loader, waiting a flag,
+ *  completed a check, failed an X, stopped a square. */
+export function StatusIcon({ status, size = 12 }: { status: AgentStatus; size?: number }) {
+  const common = { size, strokeWidth: 1.75, "aria-hidden": true } as const;
+  switch (status) {
+    case "running":
+      return <Circle {...common} className="shrink-0 fill-current text-live" />;
+    case "starting":
+      return <LoaderCircle {...common} className="shrink-0 text-fg-muted" />;
+    case "waiting_approval":
+    case "waiting_input":
+      return <Flag {...common} className="shrink-0 fill-current text-attention" />;
+    case "completed":
+      return <Check {...common} className="shrink-0 text-fg-muted" />;
+    case "failed":
+      return <X {...common} className="shrink-0 text-danger-text" />;
+    case "stopped":
+      return <Square {...common} className="shrink-0 fill-current text-fg-muted" />;
+  }
+}
 
 export const STATUS_DOT: Record<AgentStatus, string> = {
   starting: "bg-fg-muted",
@@ -27,7 +50,7 @@ export function StatusPill({ status }: { status: AgentStatus }) {
     <span
       className={`inline-flex items-center gap-1.5 rounded-full px-2 py-0.5 text-xs font-medium ${STATUS_PILL[status]}`}
     >
-      <span className={`h-2 w-2 rounded-full ${STATUS_DOT[status]}`} aria-hidden />
+      <StatusIcon status={status} size={12} />
       {t(`status.${status}`)}
     </span>
   );

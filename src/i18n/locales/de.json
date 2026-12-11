@@ -97,7 +97,9 @@
     "contextAlmostFull": "fast voll",
     "newOutput": "Neue Ausgabe",
     "characters": "Zeichen",
-    "errorActionHint": "Prüfe die Meldung – zum Beispiel den Pfad zur Muse-CLI in den Einstellungen:"
+    "errorActionHint": "Prüfe die Meldung – zum Beispiel den Pfad zur Muse-CLI in den Einstellungen:",
+    "lastActivityAgo_one": "Letzte Aktivität vor {{count}} Sekunde",
+    "lastActivityAgo_other": "Letzte Aktivität vor {{count}} Sekunden"
   },
   "spawn": {
     "title": "Neuen Agenten starten",

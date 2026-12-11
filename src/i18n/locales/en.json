@@ -97,7 +97,9 @@
     "contextAlmostFull": "almost full",
     "newOutput": "New output",
     "characters": "characters",
-    "errorActionHint": "Check the message – for example the Muse CLI path in Settings:"
+    "errorActionHint": "Check the message – for example the Muse CLI path in Settings:",
+    "lastActivityAgo_one": "Last activity {{count}} second ago",
+    "lastActivityAgo_other": "Last activity {{count}} seconds ago"
   },
   "spawn": {
     "title": "Start a new agent",

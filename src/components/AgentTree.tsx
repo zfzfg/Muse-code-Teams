@@ -4,7 +4,8 @@ import { useShallow } from "zustand/react/shallow";
 import { toast, useAppStore } from "../stores/useAppStore";
 import type { AgentRole, AgentStatus, PermissionMode } from "../types/api";
 import { stopAgent } from "../lib/tauri";
-import { MiniBadge, shortId, STATUS_DOT } from "./badges";
+import { MiniBadge, shortId, StatusIcon } from "./badges";
+import ActivityIndicator, { useLastActivityLabel } from "./ActivityIndicator";
 import ConfirmDialog from "./ConfirmDialog";
 import { ChevronDown, ChevronRight, Square, TriangleAlert } from "lucide-react";
 
@@ -63,6 +64,7 @@ function AgentRow({
       };
     }),
   );
+  const activityLabel = useLastActivityLabel(agentId);
   if (!agent) return null;
   const selected = selectedAgentId === agent.agent_id;
   const hasChildren = !!children;
@@ -74,6 +76,7 @@ function AgentRow({
         aria-level={depth + 1}
         aria-expanded={hasChildren ? expanded : undefined}
         aria-selected={selected}
+        aria-description={activityLabel}
         tabIndex={tabIndex}
         data-tree-agent={agent.agent_id}
         onFocus={() => onRowFocus(agent.agent_id)}
@@ -103,7 +106,7 @@ function AgentRow({
           className="flex min-w-0 flex-1 items-center gap-2"
           aria-current={selected ? "true" : undefined}
         >
-          <span className={`h-2.5 w-2.5 shrink-0 rounded-full ${STATUS_DOT[agent.status]}`} aria-hidden />
+          <StatusIcon status={agent.status} size={14} />
           <span className="shrink-0 rounded bg-zinc-200 px-1.5 py-0.5 text-xs font-bold uppercase tracking-wide dark:bg-zinc-700">
             {t(`role.${agent.role}`)}
           </span>
@@ -116,6 +119,7 @@ function AgentRow({
           ) : null}
           <span className="truncate text-xs text-zinc-500 dark:text-fg-muted">{t(`status.${agent.status}`)}</span>
         </button>
+        {isLive(agent) ? <ActivityIndicator agentId={agent.agent_id} /> : null}
         {agent.status === "waiting_approval" || agent.status === "waiting_input" ? (
           <button
             type="button"
@@ -151,7 +155,9 @@ function AgentRow({
           </button>
         ) : null}
       </div>
-      {expanded && hasChildren ? <div className="ml-1 border-l border-zinc-200 dark:border-zinc-800">{children}</div> : null}
+      {expanded && hasChildren ? (
+        <div className="ml-1 border-l border-fg-muted/40">{children}</div>
+      ) : null}
     </div>
   );
 }
@@ -332,7 +338,14 @@ export default function AgentTree() {
         tabIndex={effectiveFocusId === meta.agent_id ? 0 : -1}
         onRowFocus={setFocusedId}
       >
-        {kids.map((kid) => renderAgent(kid, depth + 1))}
+        {kids.map((kid) => (
+          <div key={kid.agent_id} className="relative">
+            {kid.status === "running" ? (
+              <span className="absolute inset-y-0 left-0 w-px bg-live/70" aria-hidden />
+            ) : null}
+            {renderAgent(kid, depth + 1)}
+          </div>
+        ))}
       </AgentRow>
     );
   };
