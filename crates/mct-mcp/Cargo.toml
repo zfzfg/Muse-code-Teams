@@ -1,0 +1,19 @@
+[package]
+name = "mct-mcp"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+authors.workspace = true
+
+[dependencies]
+mct-core = { path = "../mct-core" }
+mct-msp = { path = "../mct-msp" }
+tokio.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+anyhow.workspace = true
+thiserror.workspace = true
+uuid.workspace = true
+tracing.workspace = true
+axum = "0.8"
+tower-http = { version = "0.6", features = ["cors"] }
