@@ -1,5 +1,5 @@
 import { useTranslation } from "react-i18next";
-import { useAppStore } from "../stores/useAppStore";
+import { toast, useAppStore } from "../stores/useAppStore";
 import type { AppLanguage } from "../i18n";
 import { stopAllAgents } from "../lib/tauri";
 
@@ -81,7 +81,16 @@ export default function HeaderBar() {
             role="switch"
             aria-checked={mcpEnabled}
             aria-label={t("header.mcpToggleHint")}
-            onClick={() => void toggleMcp().catch(() => {})}
+            onClick={() =>
+              void toggleMcp().catch((err) =>
+                toast.error(
+                  t("errors.actionFailed", {
+                    action: t("errors.toggleMcp"),
+                    message: err instanceof Error ? err.message : String(err),
+                  }),
+                ),
+              )
+            }
             className={`relative h-6 w-11 rounded-full transition-colors ${
               mcpEnabled ? "bg-emerald-500" : "bg-zinc-400 dark:bg-zinc-600"
             }`}
@@ -116,7 +125,14 @@ export default function HeaderBar() {
           onClick={() => {
             void stopAllAgents()
               .then(() => loadAll())
-              .catch(() => {});
+              .catch((err) =>
+                toast.error(
+                  t("errors.actionFailed", {
+                    action: t("errors.stopAll"),
+                    message: err instanceof Error ? err.message : String(err),
+                  }),
+                ),
+              );
           }}
           className="rounded-full bg-zinc-100 px-2.5 py-1 text-xs font-medium hover:bg-red-100 hover:text-red-700 dark:bg-zinc-800 dark:hover:bg-red-950 dark:hover:text-red-300"
         >

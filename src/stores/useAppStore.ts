@@ -16,6 +16,16 @@ import i18n from "../i18n";
 
 export type Page = "dashboard" | "activity" | "settings";
 
+export interface ToastItem {
+  id: number;
+  kind: "info" | "error" | "success";
+  message: string;
+  actionLabel?: string;
+  onAction?: () => void;
+}
+
+let toastSeq = 0;
+
 interface AppStore {
   loaded: boolean;
   loading: boolean;
@@ -38,6 +48,7 @@ interface AppStore {
   connectOpen: boolean;
   approvalsOpen: boolean;
   demoMode: boolean;
+  toasts: ToastItem[];
 
   loadAll: () => Promise<void>;
   refreshPending: () => Promise<void>;
@@ -51,6 +62,8 @@ interface AppStore {
   setPage: (page: Page) => void;
   setConnectOpen: (open: boolean) => void;
   setApprovalsOpen: (open: boolean) => void;
+  pushToast: (toast: Omit<ToastItem, "id">) => void;
+  dismissToast: (id: number) => void;
   toggleMcp: () => Promise<void>;
   setTheme: (theme: "dark" | "light") => Promise<void>;
   setUiLanguage: (lang: AppLanguage) => Promise<void>;
@@ -88,6 +101,7 @@ export const useAppStore = create<AppStore>((set, get) => ({
   connectOpen: false,
   approvalsOpen: false,
   demoMode: !api.isTauri,
+  toasts: [],
 
   loadAll: async () => {
     set({ loading: true, error: null });
@@ -252,6 +266,21 @@ export const useAppStore = create<AppStore>((set, get) => ({
     });
   },
 
+  pushToast: (toast) => {
+    const item: ToastItem = { ...toast, id: ++toastSeq };
+    set((s) => {
+      const next = [...s.toasts, item];
+      // Stack max 3: drop the oldest non-error toast first.
+      while (next.length > 3) {
+        const idx = next.findIndex((t) => t.kind !== "error");
+        next.splice(idx === -1 ? 0 : idx, 1);
+      }
+      return { toasts: next };
+    });
+  },
+
+  dismissToast: (id) => set((s) => ({ toasts: s.toasts.filter((t) => t.id !== id) })),
+
   selectAgent: (id) => set({ selectedAgentId: id }),
   setPage: (page) => set({ page }),
   setConnectOpen: (open) => set({ connectOpen: open }),
@@ -319,3 +348,16 @@ export const useAppStore = create<AppStore>((set, get) => ({
     return saved;
   },
 }));
+
+/** Imperative toast API for catch sites outside React components. */
+export const toast = {
+  error(message: string, actionLabel?: string, onAction?: () => void) {
+    useAppStore.getState().pushToast({ kind: "error", message, actionLabel, onAction });
+  },
+  info(message: string, actionLabel?: string, onAction?: () => void) {
+    useAppStore.getState().pushToast({ kind: "info", message, actionLabel, onAction });
+  },
+  success(message: string) {
+    useAppStore.getState().pushToast({ kind: "success", message });
+  },
+};

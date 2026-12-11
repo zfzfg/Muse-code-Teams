@@ -1,4 +1,4 @@
-import { useEffect } from "react";
+import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useAppStore } from "./stores/useAppStore";
 import {
@@ -11,16 +11,53 @@ import {
 } from "./lib/tauri";
 import type { AgentDelta, CoreEvent } from "./types/api";
 import HeaderBar from "./components/HeaderBar";
+import Toaster from "./components/Toaster";
 import ApprovalDrawer from "./components/ApprovalDrawer";
 import McpConnectDialog from "./components/McpConnectDialog";
 import DashboardPage from "./pages/DashboardPage";
 import ActivityPage from "./pages/ActivityPage";
 import SettingsPage from "./pages/SettingsPage";
 
+function LoadingSkeleton() {
+  const { t } = useTranslation();
+  const [show, setShow] = useState(false);
+  useEffect(() => {
+    const timer = window.setTimeout(() => setShow(true), 150);
+    return () => window.clearTimeout(timer);
+  }, []);
+  if (!show) {
+    return (
+      <main className="flex flex-1 items-center justify-center">
+        <span className="sr-only" role="status">
+          {t("common.loading")}
+        </span>
+      </main>
+    );
+  }
+  return (
+    <main className="flex flex-1" aria-hidden>
+      <div className="w-[400px] shrink-0 space-y-2 border-r border-zinc-200 p-3 dark:border-zinc-800">
+        {[0, 1, 2, 3].map((i) => (
+          <div key={i} className="h-8 rounded bg-zinc-200/70 dark:bg-zinc-800" />
+        ))}
+      </div>
+      <div className="flex-1 space-y-3 p-4">
+        <div className="h-6 w-1/3 rounded bg-zinc-200/70 dark:bg-zinc-800" />
+        <div className="h-4 w-2/3 rounded bg-zinc-200/50 dark:bg-zinc-800/70" />
+        <div className="h-40 rounded bg-zinc-200/50 dark:bg-zinc-800/70" />
+      </div>
+      <span className="sr-only" role="status">
+        {t("common.loading")}
+      </span>
+    </main>
+  );
+}
+
 export default function App() {
   const { t } = useTranslation();
   const page = useAppStore((s) => s.page);
   const loaded = useAppStore((s) => s.loaded);
+  const error = useAppStore((s) => s.error);
   const loadAll = useAppStore((s) => s.loadAll);
   const applyCoreEvent = useAppStore((s) => s.applyCoreEvent);
   const applyAgentDelta = useAppStore((s) => s.applyAgentDelta);
@@ -72,10 +109,25 @@ export default function App() {
           {t("demo.banner")}
         </div>
       ) : null}
-      {!loaded ? (
-        <main className="flex flex-1 items-center justify-center text-sm text-zinc-500 dark:text-zinc-400">
-          {t("common.loading")}
+      {!loaded && error ? (
+        <main className="flex flex-1 items-center justify-center p-6">
+          <div className="max-w-md text-center" role="alert">
+            <h2 className="text-lg font-bold">{t("errors.loadFailedTitle")}</h2>
+            <p className="mt-2 text-sm text-zinc-600 dark:text-zinc-300">{t("errors.loadFailedHint")}</p>
+            <p className="mt-3 break-words rounded bg-red-50 px-3 py-2 font-mono text-xs text-red-700 dark:bg-red-950/60 dark:text-red-300">
+              {error}
+            </p>
+            <button
+              type="button"
+              onClick={() => void loadAll()}
+              className="mt-4 rounded-md bg-sky-600 px-4 py-2 text-sm font-medium text-white hover:bg-sky-500"
+            >
+              {t("errors.retry")}
+            </button>
+          </div>
         </main>
+      ) : !loaded ? (
+        <LoadingSkeleton />
       ) : page === "dashboard" ? (
         <DashboardPage />
       ) : page === "activity" ? (
@@ -85,6 +137,7 @@ export default function App() {
       )}
       <ApprovalDrawer />
       <McpConnectDialog />
+      <Toaster />
     </div>
   );
 }

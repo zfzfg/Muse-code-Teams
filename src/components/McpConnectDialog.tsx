@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useAppStore } from "../stores/useAppStore";
 import { getMcpConnectInfo } from "../lib/tauri";
@@ -11,21 +11,30 @@ export default function McpConnectDialog() {
   const [info, setInfo] = useState<McpConnectInfo | null>(null);
   const [copied, setCopied] = useState(false);
   const [copyError, setCopyError] = useState<string | null>(null);
+  const [loadError, setLoadError] = useState<string | null>(null);
+
+  const loadInfo = useCallback(async () => {
+    setLoadError(null);
+    try {
+      const data = await getMcpConnectInfo();
+      setInfo(data);
+    } catch (err) {
+      setInfo(null);
+      setLoadError(
+        t("errors.actionFailed", {
+          action: t("errors.connectInfo"),
+          message: err instanceof Error ? err.message : String(err),
+        }),
+      );
+    }
+  }, [t]);
 
   useEffect(() => {
     if (!open) return;
     setCopied(false);
     setCopyError(null);
-    let cancelled = false;
-    void getMcpConnectInfo()
-      .then((data) => {
-        if (!cancelled) setInfo(data);
-      })
-      .catch(() => {});
-    return () => {
-      cancelled = true;
-    };
-  }, [open]);
+    void loadInfo();
+  }, [open, loadInfo]);
 
   if (!open) return null;
 
@@ -101,6 +110,19 @@ export default function McpConnectDialog() {
               </code>
             </div>
           </>
+        ) : loadError ? (
+          <div className="mt-4" role="alert">
+            <p className="rounded bg-red-50 px-3 py-2 text-sm text-red-700 dark:bg-red-950/60 dark:text-red-300">
+              {loadError}
+            </p>
+            <button
+              type="button"
+              onClick={() => void loadInfo()}
+              className="mt-3 rounded-md bg-sky-600 px-3 py-1.5 text-sm font-medium text-white hover:bg-sky-500"
+            >
+              {t("errors.retry")}
+            </button>
+          </div>
         ) : (
           <p className="mt-4 text-sm text-zinc-500 dark:text-zinc-400">{t("common.loading")}</p>
         )}

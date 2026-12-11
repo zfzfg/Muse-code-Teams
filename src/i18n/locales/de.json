@@ -169,6 +169,17 @@
     "cancel": "Abbrechen",
     "loading": "Wird geladen …"
   },
+  "errors": {
+    "actionFailed": "{{action}} fehlgeschlagen: {{message}}",
+    "toggleMcp": "MCP-Umschaltung",
+    "stopAll": "Alle Agenten stoppen",
+    "stopAgent": "Agent stoppen",
+    "connectInfo": "Verbindungsinformationen laden",
+    "loadFailedTitle": "Die App konnte nicht geladen werden",
+    "loadFailedHint": "Prüfe, ob MCT läuft, und versuche es erneut. Die Fehlermeldung unten hilft bei der Suche.",
+    "retry": "Erneut versuchen",
+    "dismiss": "Schließen"
+  },
   "demo": {
     "banner": "Browser-Vorschau mit Demo-Daten (kein Tauri-Backend)."
   }

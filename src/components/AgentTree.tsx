@@ -1,7 +1,7 @@
 import { useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useShallow } from "zustand/react/shallow";
-import { useAppStore } from "../stores/useAppStore";
+import { toast, useAppStore } from "../stores/useAppStore";
 import type { AgentRole, AgentStatus, PermissionMode } from "../types/api";
 import { stopAgent } from "../lib/tauri";
 import { MiniBadge, shortId, STATUS_DOT } from "./badges";
@@ -102,7 +102,18 @@ function AgentRow({
             type="button"
             title={t("tree.stop")}
             aria-label={`${t("tree.stop")} ${shortId(agent.agent_id)}`}
-            onClick={() => void stopAgent(agent.agent_id).then(() => loadAll()).catch(() => {})}
+            onClick={() =>
+              void stopAgent(agent.agent_id)
+                .then(() => loadAll())
+                .catch((err) =>
+                  toast.error(
+                    t("errors.actionFailed", {
+                      action: t("errors.stopAgent"),
+                      message: err instanceof Error ? err.message : String(err),
+                    }),
+                  ),
+                )
+            }
             className="shrink-0 rounded px-1.5 py-0.5 text-xs font-bold text-red-600 opacity-0 hover:bg-red-100 group-hover:opacity-100 dark:text-red-400 dark:hover:bg-red-950"
           >
             ■
