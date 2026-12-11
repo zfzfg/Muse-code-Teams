@@ -35,12 +35,15 @@ export default function Dialog({
   const contentRef = useRef<HTMLDivElement>(null);
   const returnFocusRef = useRef<Element | null>(null);
   const wasOpenRef = useRef(false);
+  const closeTimerRef = useRef<number | undefined>(undefined);
   const titleId = useId();
 
   useEffect(() => {
     const dialog = dialogRef.current;
     if (!dialog) return;
     if (open && !dialog.open) {
+      window.clearTimeout(closeTimerRef.current);
+      dialog.classList.remove("mct-closing");
       returnFocusRef.current = document.activeElement;
       try {
         dialog.showModal();
@@ -49,8 +52,17 @@ export default function Dialog({
       }
       const first = contentRef.current?.querySelector<HTMLElement>(FOCUSABLE);
       (first ?? dialog).focus();
+    } else if (open && dialog.open) {
+      window.clearTimeout(closeTimerRef.current);
+      dialog.classList.remove("mct-closing");
     } else if (!open && dialog.open) {
-      dialog.close();
+      // Exit animation runs before the native close (150 ms dialog,
+      // 180 ms sheet — see index.css keyframes).
+      dialog.classList.add("mct-closing");
+      closeTimerRef.current = window.setTimeout(() => {
+        if (dialog.open) dialog.close();
+        dialog.classList.remove("mct-closing");
+      }, 160);
     }
     if (!open && wasOpenRef.current) {
       const target = returnFocusRef.current;
@@ -61,6 +73,13 @@ export default function Dialog({
     }
     wasOpenRef.current = open;
   }, [open]);
+
+  useEffect(
+    () => () => {
+      window.clearTimeout(closeTimerRef.current);
+    },
+    [],
+  );
 
   const handleCancel = (e: React.SyntheticEvent) => {
     e.preventDefault();

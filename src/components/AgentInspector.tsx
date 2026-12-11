@@ -132,12 +132,15 @@ export default function AgentInspector() {
               aria-valuemax={100}
             >
               <div
-                className={`h-full rounded-full transition-all ${
+                className={`mct-context-bar h-full w-full rounded-full ${
                   contextPct !== null && contextPct > 80
                     ? "bg-danger"
                     : "bg-accent"
                 }`}
-                style={{ width: `${contextPct ?? 0}%` }}
+                style={{
+                  transform: `scaleX(${(contextPct ?? 0) / 100})`,
+                  transformOrigin: "left",
+                }}
               />
             </div>
           </div>

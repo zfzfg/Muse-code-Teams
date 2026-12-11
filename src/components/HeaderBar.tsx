@@ -1,3 +1,4 @@
+import { useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { toast, useAppStore } from "../stores/useAppStore";
 import type { AppLanguage } from "../i18n";
@@ -22,6 +23,19 @@ export default function HeaderBar() {
     (a) => a.status === "running" || a.status === "starting",
   ).length;
   const pendingCount = pending.approvals.length + pending.user_inputs.length;
+  // One-shot bump when the open-approval count rises (AP-08) — motion
+  // tied to the event, never a permanent pulse.
+  const prevPendingRef = useRef(pendingCount);
+  const [bump, setBump] = useState(false);
+  useEffect(() => {
+    if (pendingCount > prevPendingRef.current) {
+      setBump(true);
+      const timer = window.setTimeout(() => setBump(false), 220);
+      prevPendingRef.current = pendingCount;
+      return () => window.clearTimeout(timer);
+    }
+    prevPendingRef.current = pendingCount;
+  }, [pendingCount]);
   const language = (settings?.language as AppLanguage) || "de";
 
   const navBtn = (key: string, target: "dashboard" | "activity" | "settings") => (
@@ -64,7 +78,7 @@ export default function HeaderBar() {
         >
           <span
             className={`h-2.5 w-2.5 rounded-full ${
-              mcpEnabled ? "animate-pulse bg-live" : "bg-fg-muted"
+              mcpEnabled ? "bg-live" : "bg-fg-muted"
             }`}
             aria-hidden
           />
@@ -94,9 +108,8 @@ export default function HeaderBar() {
             }`}
           >
             <span
-              className={`absolute top-0.5 h-5 w-5 rounded-full bg-white shadow transition-all ${
-                mcpEnabled ? "left-[22px]" : "left-0.5"
-              }`}
+              className="mct-toggle-knob absolute left-0.5 top-0.5 h-5 w-5 rounded-full bg-white shadow"
+              style={{ transform: mcpEnabled ? "translateX(20px)" : "translateX(0)" }}
             />
           </button>
           <span className="text-xs font-bold">{mcpEnabled ? t("header.mcpOn") : t("header.mcpOff")}</span>
@@ -109,9 +122,9 @@ export default function HeaderBar() {
         <button
           type="button"
           onClick={() => setApprovalsOpen(true)}
-          className={`rounded-full px-2.5 py-1 text-xs font-medium transition-colors ${
+          className={`rounded-full px-2.5 py-1 text-xs font-medium ${
             pendingCount > 0
-              ? "animate-pulse bg-attention font-bold text-attention-fg"
+              ? `bg-attention font-bold text-attention-fg ${bump ? "approval-bump" : ""}`
               : "bg-zinc-100 hover:bg-zinc-200 dark:bg-zinc-800 dark:hover:bg-zinc-700"
           }`}
         >

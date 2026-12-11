@@ -54,6 +54,119 @@ body {
   font-size: 0.875rem;
 }
 
+/* Motion tokens (AP-08): frequent actions stay nearly still,
+   occasional surfaces (dialogs, toasts) move briefly ease-out. */
+:root {
+  --ease-out: cubic-bezier(0.23, 1, 0.32, 1);
+  --ease-in-out: cubic-bezier(0.77, 0, 0.175, 1);
+  --ease-drawer: cubic-bezier(0.32, 0.72, 0, 1);
+  --dur-press: 120ms;
+  --dur-fast: 160ms;
+  --dur-base: 220ms;
+}
+
+button,
+input,
+select,
+textarea {
+  transition:
+    background-color 120ms ease,
+    color 120ms ease,
+    border-color 120ms ease,
+    opacity 120ms ease,
+    transform var(--dur-press) var(--ease-out);
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  button:active {
+    transform: scale(0.97);
+  }
+}
+
+.mct-toggle-knob {
+  transition: transform var(--dur-fast) var(--ease-out);
+}
+
+.mct-context-bar {
+  transition: transform 300ms var(--ease-out);
+}
+
+@keyframes mct-fade-in {
+  from {
+    opacity: 0;
+  }
+}
+@keyframes mct-dialog-in {
+  from {
+    opacity: 0;
+    transform: scale(0.96);
+  }
+}
+@keyframes mct-dialog-out {
+  to {
+    opacity: 0;
+    transform: scale(0.97);
+  }
+}
+@keyframes mct-sheet-in {
+  from {
+    transform: translateX(100%);
+  }
+}
+@keyframes mct-sheet-out {
+  to {
+    transform: translateX(100%);
+  }
+}
+@keyframes mct-bump {
+  0% {
+    transform: scale(1);
+  }
+  40% {
+    transform: scale(1.06);
+  }
+  100% {
+    transform: scale(1);
+  }
+}
+
+.mct-dialog-panel {
+  animation: mct-dialog-in 200ms var(--ease-out);
+  transform-origin: center;
+}
+.mct-sheet-panel {
+  animation: mct-sheet-in 260ms var(--ease-drawer);
+}
+.mct-closing .mct-dialog-panel {
+  animation: mct-dialog-out 150ms ease-in forwards;
+}
+.mct-closing .mct-sheet-panel {
+  animation: mct-sheet-out 180ms ease-in forwards;
+}
+.mct-dialog::backdrop {
+  animation: mct-fade-in 200ms ease-out;
+}
+.approval-bump {
+  animation: mct-bump 200ms var(--ease-out);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 150ms !important;
+  }
+  .mct-dialog-panel,
+  .mct-sheet-panel {
+    animation-name: mct-fade-in !important;
+  }
+  button:active {
+    transform: none;
+  }
+}
+
 /* Always-visible keyboard focus (AP-07). */
 :focus-visible {
   outline: 2px solid var(--color-accent);
