@@ -1,0 +1,149 @@
+name: Debian build and release
+
+on:
+  push:
+    branches: [main]
+    tags: ['v*']
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    name: Build Debian 12 amd64 package
+    runs-on: ubuntu-24.04
+    container: debian:12
+    timeout-minutes: 40
+    defaults:
+      run:
+        shell: bash
+    env:
+      CARGO_BUILD_JOBS: '2'
+    steps:
+      - name: Install build dependencies
+        run: |
+          apt-get update
+          apt-get install -y --no-install-recommends \
+            build-essential ca-certificates curl file git pkg-config \
+            libayatana-appindicator3-dev librsvg2-dev libssl-dev \
+            libwebkit2gtk-4.1-dev libxdo-dev
+
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-node@v6
+        with:
+          node-version: '26.14.0'
+          package-manager-cache: false
+
+      - name: Install pnpm and Rust
+        run: |
+          npm install --global pnpm@12.21.0
+          curl --proto '=https' --tlsv1.2 -fsSL https://sh.rustup.rs | sh -s -- \
+            -y --profile minimal --default-toolchain 1.100.0 --no-modify-path
+          echo "$HOME/.cargo/bin" >> "$GITHUB_PATH"
+
+      - name: Check release tag
+        if: github.ref_type == 'tag'
+        run: |
+          version=$(node -p "require('./src-tauri/tauri.conf.json').version")
+          if [[ "$GITHUB_REF_NAME" != "v$version" ]]; then
+            echo "::error::Release tag must match the Tauri version (v$version)"
+            exit 1
+          fi
+
+      - name: Build package
+        run: |
+          pnpm install --frozen-lockfile
+          pnpm tauri build --ci -- --locked
+
+      - uses: actions/upload-artifact@v6
+        with:
+          name: muse-code-teams-debian-amd64
+          path: target/release/bundle/deb/*.deb
+          if-no-files-found: error
+
+  test:
+    name: Install and launch on Debian 12
+    needs: build
+    runs-on: ubuntu-24.04
+    container: debian:12
+    timeout-minutes: 15
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/download-artifact@v7
+        with:
+          name: muse-code-teams-debian-amd64
+          path: packages
+
+      - name: Install and verify package
+        run: |
+          shopt -s nullglob
+          packages=(packages/*.deb)
+          test "${#packages[@]}" -eq 1
+          package="./${packages[0]}"
+          dpkg-deb --info "$package"
+          test "$(dpkg-deb -f "$package" Package)" = muse-code-teams
+          test "$(dpkg-deb -f "$package" Architecture)" = amd64
+          if [[ "$GITHUB_REF_TYPE" == tag ]]; then
+            test "$(dpkg-deb -f "$package" Version)" = "${GITHUB_REF_NAME#v}"
+          fi
+
+          apt-get update
+          apt-get install -y --no-install-recommends "$package" \
+            ca-certificates curl dbus-daemon desktop-file-utils fonts-dejavu-core \
+            xauth xdotool xvfb
+          shopt -s nocaseglob
+          desktop_entries=(/usr/share/applications/muse-code-teams.desktop)
+          test "${#desktop_entries[@]}" -eq 1
+          desktop-file-validate "${desktop_entries[0]}"
+
+      - name: Verify the installed window and MCP server
+        run: |
+          useradd --create-home --shell /bin/bash mct-test
+          install -d -m 0700 -o mct-test -g mct-test /tmp/mct-runtime
+          runuser -u mct-test -- env XDG_RUNTIME_DIR=/tmp/mct-runtime \
+            dbus-run-session -- xvfb-run -a bash -euo pipefail <<'SMOKE_TEST'
+          log=$(mktemp)
+          /usr/bin/muse-code-teams > "$log" 2>&1 &
+          app_pid=$!
+          trap 'kill "$app_pid" 2>/dev/null || true; wait "$app_pid" 2>/dev/null || true; cat "$log"; rm -f "$log"' EXIT
+
+          for attempt in {1..30}; do
+            kill -0 "$app_pid"
+            if xdotool search --onlyvisible --name '^Muse-Code-Teams$' >/dev/null 2>&1 \
+              && curl -fsS --max-time 2 http://127.0.0.1:47821/health | grep -q '"status":"ok"'; then
+              echo "The installed window is visible and MCP is responding."
+              exit 0
+            fi
+            sleep 1
+          done
+          echo "::error::The installed application did not show a window and start MCP."
+          exit 1
+          SMOKE_TEST
+
+  release:
+    name: Publish GitHub release
+    if: github.ref_type == 'tag' && startsWith(github.ref_name, 'v')
+    needs: test
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v7
+        with:
+          name: muse-code-teams-debian-amd64
+          path: packages
+
+      - name: Publish the tested package
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          gh release create "$GITHUB_REF_NAME" --verify-tag \
+            --title "Muse-Code-Teams $GITHUB_REF_NAME" --generate-notes packages/*.deb
