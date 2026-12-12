@@ -57,9 +57,10 @@ jobs:
 
       - name: Build package
         run: |
+          sha256sum Cargo.lock > "$RUNNER_TEMP/cargo-lock.sha256"
           pnpm install --frozen-lockfile
           pnpm tauri build --ci
-          git diff --exit-code -- Cargo.lock
+          sha256sum --check "$RUNNER_TEMP/cargo-lock.sha256"
 
       - uses: actions/upload-artifact@v6
         with:
