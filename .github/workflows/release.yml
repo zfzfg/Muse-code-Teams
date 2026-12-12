@@ -58,8 +58,8 @@ jobs:
       - name: Build package
         run: |
           pnpm install --frozen-lockfile
-          # pnpm consumes the first separator. Tauri passes the rest to Cargo.
-          pnpm tauri build --ci -- -- --locked
+          pnpm tauri build --ci
+          git diff --exit-code -- Cargo.lock
 
       - uses: actions/upload-artifact@v6
         with:
