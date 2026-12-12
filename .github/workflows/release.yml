@@ -10,6 +10,10 @@ on:
 permissions:
   contents: read
 
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.ref_type != 'tag' }}
+
 jobs:
   build:
     name: Build Debian 12 amd64 package
@@ -28,7 +32,7 @@ jobs:
           apt-get install -y --no-install-recommends \
             build-essential ca-certificates curl file git pkg-config \
             libayatana-appindicator3-dev librsvg2-dev libssl-dev \
-            libwebkit2gtk-4.1-dev libxdo-dev
+            libwebkit2gtk-4.1-dev libxdo-dev zstd
 
       - uses: actions/checkout@v6
         with:
@@ -45,6 +49,13 @@ jobs:
           curl --proto '=https' --tlsv1.2 -fsSL https://sh.rustup.rs | sh -s -- \
             -y --profile minimal --default-toolchain 1.100.0 --no-modify-path
           echo "$HOME/.cargo/bin" >> "$GITHUB_PATH"
+
+      - name: Reuse compiled Rust dependencies
+        uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          key: debian-12-amd64
+          cache-bin: 'false'
+          save-if: ${{ github.ref == 'refs/heads/main' }}
 
       - name: Check release tag
         if: github.ref_type == 'tag'
