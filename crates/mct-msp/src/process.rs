@@ -141,6 +141,9 @@ pub fn spawn_muse(config: &SpawnConfig) -> Result<SpawnedMuse> {
         command.creation_flags(CREATE_NO_WINDOW);
     }
 
+    command.kill_on_drop(true);
+    #[cfg(unix)]
+    command.process_group(0);
     let mut child = command
         .spawn()
         .with_context(|| format!("failed to spawn {}", config.binary.display()))?;

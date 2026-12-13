@@ -6,6 +6,8 @@ Rückfragen und Freigaben an. Über ihren lokalen MCP-Server können Clients
 wie Claude Code einzelne Agenten steuern oder eine ganze Aufgabe an einen
 Muse-Orchestrator delegieren.
 
+F�r den Betrieb ohne Desktop gibt es den [Headless-Server mit MCP und systemd](docs/headless.md).
+
 ## Installation unter Debian
 
 Lade das Paket für Debian 12 (amd64) aus den

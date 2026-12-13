@@ -95,7 +95,8 @@ struct Inner {
     next_id: AtomicI64,
     notifications: broadcast::Sender<MspNotification>,
     server_requests: mpsc::UnboundedSender<ServerRequest>,
-    child: Mutex<Option<tokio::process::Child>>,
+    shutdown_lock: tokio::sync::Mutex<()>,
+    child: tokio::sync::Mutex<tokio::process::Child>,
     job: Mutex<Option<JobHandle>>,
     closed: std::sync::atomic::AtomicBool,
 }
@@ -128,7 +129,8 @@ impl MspConnection {
             next_id: AtomicI64::new(1),
             notifications: notify_tx,
             server_requests: req_tx,
-            child: Mutex::new(Some(spawn.child)),
+            shutdown_lock: tokio::sync::Mutex::new(()),
+            child: tokio::sync::Mutex::new(spawn.child),
             job: Mutex::new(spawn.job),
             closed: std::sync::atomic::AtomicBool::new(false),
         });
@@ -506,40 +508,44 @@ impl MspConnection {
     /// (`stdin_closed`), then drop the Job Object handle which kills
     /// the remaining process tree, and reap the child.
     pub async fn shutdown(&self) {
+        let _guard = self.inner.shutdown_lock.lock().await;
         {
             let mut writer = self.inner.writer.lock().await;
             if let Some(mut stdin) = writer.take() {
                 let _ = stdin.shutdown().await;
             }
         }
-        // Take the child out first so no std mutex is held across await.
-        let mut child = self.inner.child.lock().unwrap().take();
-        let exited = match child.as_mut() {
-            Some(c) => tokio::time::timeout(SHUTDOWN_STDIN_TIMEOUT, c.wait())
-                .await
-                .is_ok(),
-            None => true,
-        };
-        if !exited {
-            // Closing the job handle terminates the whole tree.
-            let _ = self.inner.job.lock().unwrap().take();
-            if let Some(c) = child.as_mut() {
-                let _ = tokio::time::timeout(Duration::from_secs(5), c.wait()).await;
-                let _ = c.kill().await;
+        let mut child = self.inner.child.lock().await;
+        #[cfg(unix)]
+        let group = child.id();
+        let exited = matches!(
+            tokio::time::timeout(SHUTDOWN_STDIN_TIMEOUT, child.wait()).await,
+            Ok(Ok(_))
+        );
+        #[cfg(unix)]
+        if let Some(pid) = group {
+            // The group belongs to this host, even if its wrapper exited first.
+            unsafe {
+                libc::killpg(pid as i32, libc::SIGKILL);
             }
-        } else {
-            let _ = self.inner.job.lock().unwrap().take();
         }
-        // Put the (exited) child back so try_wait_exited stays meaningful.
-        *self.inner.child.lock().unwrap() = child;
+        self.inner.job.lock().unwrap().take();
+        if !exited {
+            let _ = child.kill().await;
+        }
+    }
+
+    /// Includes hosts still being reaped. Polling must not reap a Unix
+    /// group leader before shutdown has saved its process group ID.
+    pub fn shutdown_complete(&self) -> bool {
+        self.inner.child.try_lock().is_ok_and(|c| c.id().is_none())
     }
 
     pub fn try_wait_exited(&self) -> bool {
-        let mut guard = self.inner.child.lock().unwrap();
-        match guard.as_mut() {
-            Some(child) => child.try_wait().map(|s| s.is_some()).unwrap_or(false),
-            None => true,
-        }
+        self.inner
+            .child
+            .try_lock()
+            .is_ok_and(|mut c| matches!(c.try_wait(), Ok(Some(_))))
     }
 }
 
@@ -621,6 +627,10 @@ async fn run_reader(inner: Arc<Inner>, stdout: tokio::process::ChildStdout) {
         }
     }
     inner.closed.store(true, Ordering::SeqCst);
+    let _ = inner.notifications.send(MspNotification {
+        method: "mct/hostExited".into(),
+        params: Value::Null,
+    });
     let mut pending = inner.pending.lock().unwrap();
     for (_, sender) in pending.drain() {
         let _ = sender.send(Err(RpcError {

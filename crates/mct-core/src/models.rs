@@ -191,11 +191,15 @@ pub struct AgentSnapshot {
     #[serde(default)]
     pub context_used: Option<i64>,
     #[serde(default)]
+    pub initial_context_used: Option<i64>,
+    #[serde(default)]
     pub context_window: Option<i64>,
     #[serde(default)]
     pub error: Option<String>,
     #[serde(default)]
     pub result_summary: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub result: Option<Value>,
     /// Monotonic per-agent delta sequence (last applied delta).
     #[serde(default)]
     pub seq: u64,

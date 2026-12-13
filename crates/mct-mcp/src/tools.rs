@@ -140,6 +140,7 @@ pub async fn dispatch_tool(
         "mct_spawn_agent",
         "mct_get_agent_status",
         "mct_wait_agents",
+        "mct_wait_any",
         "mct_steer_agent",
         "mct_stop_agent",
         "mct_list_agents",
@@ -208,7 +209,19 @@ pub async fn dispatch_tool(
                 false,
                 Some(format!("{err:#}")),
             );
-            Ok(crate::protocol::tool_err(&format!("{err:#}")))
+            use mct_core::manager::SpawnError;
+            let mut response = crate::protocol::tool_err(&format!("{err:#}"));
+            response["structuredContent"] = match err.downcast_ref::<SpawnError>() {
+                Some(SpawnError::UnknownTeam(id)) => json!({"code":"team_not_found","team_id":id}),
+                Some(SpawnError::Capacity(n, max)) => {
+                    json!({"code":"concurrency_limit","active":n,"limit":max})
+                }
+                Some(SpawnError::Rejected) => json!({"code":"model_rejected"}),
+                Some(SpawnError::OutsideWorkspace) => json!({"code":"workspace_rejected"}),
+                Some(SpawnError::Draining) => json!({"code":"draining"}),
+                None => json!({"code":"tool_error"}),
+            };
+            Ok(response)
         }
     }
 }
@@ -258,7 +271,7 @@ async fn execute(ctx: &ToolContext, scope: &Scope, name: &str, args: &Value) -> 
                 arg_str(args, "goal").map(str::to_string),
                 workspace,
                 parse_permission(args)?,
-            );
+            )?;
             Ok(serde_json::to_value(team)?)
         }
         "mct_spawn_agent" => spawn_agent_tool(ctx, scope, args).await,
@@ -309,17 +322,52 @@ async fn execute(ctx: &ToolContext, scope: &Scope, name: &str, args: &Value) -> 
             let snap = manager.stop_agent(agent_id).await?;
             Ok(snapshot_json(&snap))
         }
+        "mct_wait_any" => {
+            let team = match scope {
+                Scope::Orchestrator { team_id, .. } => Some(team_id.as_str()),
+                Scope::External => arg_str(args, "team_id"),
+            };
+            let mut rx = manager.subscribe();
+            let wait = async {
+                loop {
+                    let event = match rx.recv().await {
+                        Ok(event) => event,
+                        Err(tokio::sync::broadcast::error::RecvError::Lagged(_)) => {
+                            return json!({"resync":true})
+                        }
+                        Err(_) => return json!({"closed":true}),
+                    };
+                    if let Some(s) = event.agent {
+                        if s.status.is_terminal() && team.is_none_or(|t| t == s.team_id) {
+                            return json!({"agent_id":s.agent_id,"team_id":s.team_id,"status":s.status.as_str()});
+                        }
+                    }
+                }
+            };
+            Ok(tokio::time::timeout(
+                Duration::from_secs(arg_u64(args, "timeout_secs", 60).clamp(1, 3600)),
+                wait,
+            )
+            .await
+            .unwrap_or_else(|_| json!({"timed_out":true})))
+        }
         "mct_list_agents" => {
             let team_filter = match scope {
                 Scope::Orchestrator { team_id, .. } => Some(team_id.as_str()),
                 Scope::External => arg_str(args, "team_id"),
             };
-            let agents = manager.list_agents(team_filter);
-            let teams = manager.list_teams();
-            Ok(json!({
-                "teams": serde_json::to_value(&teams)?,
-                "agents": agents.iter().map(snapshot_json).collect::<Vec<_>>(),
-            }))
+            let teams: Vec<_> = manager
+                .list_teams()
+                .into_iter()
+                .filter(|t| team_filter.is_none_or(|id| id == t.id))
+                .collect();
+            let mut data = json!({"teams":teams,"agents":manager.agent_summaries(team_filter,arg_str(args,"status"),arg_u64(args,"limit",100).clamp(1,1000) as usize)});
+            if matches!(scope, Scope::External) {
+                data["active"] = json!(manager.active_count());
+                data["limit"] = json!(manager.settings().max_concurrent_agents);
+                data["serve_processes"] = json!(manager.serve_count());
+            }
+            Ok(data)
         }
         "mct_delegate_orchestration" => {
             let goal = arg_str(args, "goal")
@@ -511,9 +559,49 @@ async fn spawn_agent_tool(ctx: &ToolContext, scope: &Scope, args: &Value) -> Res
         }
     }
 
+    if let Some(value) = args.get("run_timeout_secs") {
+        let secs = value
+            .as_u64()
+            .filter(|n| (1..=86400).contains(n))
+            .context("run_timeout_secs must be within 1..=86400")?;
+        request.run_timeout = Some(Duration::from_secs(secs));
+    }
+    request.result_schema = args.get("result_schema").cloned();
+    if let Some(dep) = args.get("depends_on") {
+        let id = dep.as_str().context("depends_on must be an agent ID")?;
+        let previous = manager.get_agent(id).context("unknown dependency")?;
+        enforce_team_scope(scope, &previous.team_id)?;
+        anyhow::ensure!(
+            request.team_id.as_deref() == Some(&previous.team_id),
+            "dependency requires same explicit team_id"
+        );
+        let result = if previous.status.is_terminal() {
+            previous
+        } else {
+            manager
+                .wait_agent(
+                    id,
+                    Duration::from_secs(
+                        arg_u64(args, "dependency_timeout_secs", 600).clamp(1, 86400),
+                    ),
+                )
+                .await?
+        };
+        anyhow::ensure!(
+            result.status == mct_core::AgentStatus::Completed,
+            "dependency did not complete successfully"
+        );
+    }
     let snap = manager.spawn_agent(request).await?;
     if arg_bool(args, "wait", false) {
-        let timeout = Duration::from_secs(arg_u64(args, "timeout_secs", 600).clamp(1, 3600));
+        let timeout = Duration::from_secs(
+            arg_u64(
+                args,
+                "wait_timeout_secs",
+                arg_u64(args, "timeout_secs", 600),
+            )
+            .clamp(1, 86400),
+        );
         let waited = manager.wait_agent(&snap.agent_id, timeout).await?;
         Ok(snapshot_json(&waited))
     } else {

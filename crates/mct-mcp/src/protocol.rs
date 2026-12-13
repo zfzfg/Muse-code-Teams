@@ -115,7 +115,12 @@ pub fn tool_definitions(orchestrator_scope: bool) -> Vec<Value> {
                     "reasoning_effort": {"type": "string", "enum": ["none", "minimal", "low", "medium", "high", "xhigh", "max", "ultra"], "description": "Default high. 'none' is rejected for provider meta."},
                     "permission_mode": {"type": "string", "enum": ["full-access", "auto", "supervised"]},
                     "wait": {"type": "boolean", "default": false},
-                    "timeout_secs": {"type": "integer", "default": 600},
+                    "timeout_secs": {"type":"integer","description":"Legacy alias for wait_timeout_secs."},
+                    "run_timeout_secs":{"type":"integer","minimum":1,"maximum":86400,"description":"Optional hard turn deadline. Closes the session after the turn."},
+                    "wait_timeout_secs":{"type":"integer","default":600,"maximum":86400,"description":"Only bounds wait=true. Never stops the agent."},
+                    "depends_on":{"type":"string","description":"Wait for successful completion of this agent in the same explicit team before spawning."},
+                    "dependency_timeout_secs":{"type":"integer","default":600,"maximum":86400},
+                    "result_schema":{"type":"object","description":"Require JSON-only output matching this inline JSON Schema."},
                     "no_session_log": {"type": "boolean", "default": false, "description": "Run with memory-only sessions (used by echo-provider tests)."},
                 },
                 "required": ["prompt"],
@@ -164,11 +169,18 @@ pub fn tool_definitions(orchestrator_scope: bool) -> Vec<Value> {
             }),
         ),
         tool(
+            "mct_wait_any",
+            "Wait for the next terminal agent update. On resync, list agents again.",
+            json!({"type":"object","properties":{
+                "team_id":{"type":"string"},"timeout_secs":{"type":"integer","default":60}
+            }}),
+        ),
+        tool(
             "mct_list_agents",
-            "List teams and agents managed by Muse-Code-Teams.",
+            "List compact agent summaries, newest first. Use mct_get_agent_status for full details.",
             json!({
                 "type": "object",
-                "properties": {"team_id": {"type": "string"}},
+                "properties": {"team_id": {"type": "string"},"status":{"type":"string"},"limit":{"type":"integer","default":100,"maximum":1000}},
             }),
         ),
     ];
@@ -225,7 +237,8 @@ mod tests {
             .collect();
         assert!(names.contains(&"mct_delegate_orchestration".to_string()));
         assert!(!names.contains(&"mct_complete_orchestration".to_string()));
-        assert_eq!(names.len(), 9);
+        assert!(names.iter().any(|n| n == "mct_wait_any"));
+        assert_eq!(names.len(), 10);
     }
 
     #[test]
@@ -236,6 +249,7 @@ mod tests {
             .collect();
         assert!(names.contains(&"mct_complete_orchestration".to_string()));
         assert!(!names.contains(&"mct_delegate_orchestration".to_string()));
-        assert_eq!(names.len(), 9);
+        assert!(names.iter().any(|n| n == "mct_wait_any"));
+        assert_eq!(names.len(), 10);
     }
 }

@@ -253,7 +253,8 @@ async fn create_team(
     };
     let team = state
         .manager
-        .create_team(name, goal, PathBuf::from(workspace), mode);
+        .create_team(name, goal, PathBuf::from(workspace), mode)
+        .map_err(|e| e.to_string())?;
     state.audit_ui("mct_create_team", None, Some(team.id.clone()), true, None);
     Ok(team)
 }

@@ -74,6 +74,8 @@ export interface AgentSnapshot {
   context_used: number | null;
   context_window: number | null;
   error: string | null;
+  result?: unknown;
+  initial_context_used?: number | null;
   result_summary: string | null;
   seq: number;
   historical: boolean;

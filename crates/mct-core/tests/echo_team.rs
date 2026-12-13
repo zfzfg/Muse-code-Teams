@@ -30,8 +30,13 @@ async fn manager_runs_two_echo_workers_in_parallel() {
         return;
     }
     init_test_history();
-    init_test_history();
     let (manager, _shared, _events) = build_core(AppSettings::default());
+    manager
+        .configure_host(mct_core::manager::HostPolicy {
+            close_after_turn: true,
+            ..Default::default()
+        })
+        .unwrap();
     let workspace = std::env::temp_dir();
 
     let mut requests = Vec::new();
@@ -72,6 +77,13 @@ async fn manager_runs_two_echo_workers_in_parallel() {
     }
     assert_eq!(manager.active_count(), 0);
 
+    tokio::time::timeout(Duration::from_secs(10), async {
+        while manager.serve_count() != 0 {
+            tokio::time::sleep(Duration::from_millis(50)).await;
+        }
+    })
+    .await
+    .expect("completed agents must release their hosts without shutdown_all");
     manager.shutdown_all().await;
 }
 

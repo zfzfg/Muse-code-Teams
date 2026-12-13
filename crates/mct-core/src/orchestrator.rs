@@ -168,7 +168,7 @@ impl OrchestratorService {
             Some(request.goal.clone()),
             request.workspace.clone(),
             request.permission_mode,
-        );
+        )?;
         let token = uuid::Uuid::now_v7().simple().to_string()
             + &uuid::Uuid::now_v7().simple().to_string()[..8];
         let (report_tx, report_rx) = oneshot::channel::<OrchestrationReport>();
@@ -217,6 +217,8 @@ impl OrchestratorService {
             developer_prefix: Some(instructions),
             provider_override: request.provider_override.clone(),
             no_session_log: request.no_session_log,
+            result_schema: None,
+            run_timeout: None,
         };
         let orchestrator = match self.manager.spawn_agent(spawn_request).await {
             Ok(snap) => snap,

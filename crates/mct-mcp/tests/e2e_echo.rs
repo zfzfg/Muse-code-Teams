@@ -170,6 +170,16 @@ async fn mode_a_external_client_runs_echo_workers_over_mcp() {
         .expect("agents array")
         .clone();
     assert_eq!(agents.len(), 2);
+    let list = call_tool(
+        addr,
+        21,
+        "mct_list_agents",
+        json!({"team_id":team_id,"status":"completed","limit":1}),
+    )
+    .await;
+    assert_eq!(list["agents"].as_array().unwrap().len(), 1);
+    assert!(list["agents"][0].get("output").is_none());
+    assert_eq!(list["active"], 0);
     for agent in &agents {
         assert_eq!(
             agent.get("status").and_then(Value::as_str),

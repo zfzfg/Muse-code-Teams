@@ -45,6 +45,8 @@ pub struct SpawnAgentRequest {
     /// Host-level `--provider` override (tests use `echo`).
     pub provider_override: Option<String>,
     pub no_session_log: bool,
+    pub result_schema: Option<Value>,
+    pub run_timeout: Option<Duration>,
 }
 
 impl SpawnAgentRequest {
@@ -63,6 +65,8 @@ impl SpawnAgentRequest {
             developer_prefix: None,
             provider_override: None,
             no_session_log: false,
+            result_schema: None,
+            run_timeout: None,
         }
     }
 }
@@ -76,6 +80,8 @@ pub struct AgentEntry {
     /// Monotonic delta sequence; stamped onto snapshots/deltas.
     pub seq: std::sync::atomic::AtomicU64,
     finished: AtomicBool,
+    validator: Option<jsonschema::Validator>,
+    close_after_turn: bool,
 }
 
 impl AgentEntry {
@@ -98,7 +104,50 @@ impl AgentEntry {
 
 type ModelsCache = Arc<Mutex<Option<(Instant, Vec<ModelEntry>)>>>;
 
+#[derive(Debug)]
+pub enum SpawnError {
+    UnknownTeam(String),
+    Capacity(usize, usize),
+    Rejected,
+    OutsideWorkspace,
+    Draining,
+}
+impl std::fmt::Display for SpawnError {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Self::UnknownTeam(id) => write!(f, "team {id} not found"),
+            Self::Capacity(n, max) => write!(f, "concurrency limit reached ({n}/{max} agents)"),
+            Self::Rejected => write!(
+                f,
+                "request conflicts with server model, provider, effort or permission policy"
+            ),
+            Self::OutsideWorkspace => write!(f, "workspace outside team root"),
+            Self::Draining => write!(f, "server draining"),
+        }
+    }
+}
+impl std::error::Error for SpawnError {}
+
+struct Reservation(Option<Arc<AtomicUsize>>);
+impl Drop for Reservation {
+    fn drop(&mut self) {
+        if let Some(count) = &self.0 {
+            count.fetch_sub(1, Ordering::SeqCst);
+        }
+    }
+}
+
+#[derive(Default)]
+pub struct HostPolicy {
+    pub close_after_turn: bool,
+    pub restrict_workspace: bool,
+    pub pinned_model: Option<String>,
+    pub team_dir: Option<PathBuf>,
+}
+
 pub struct TeamManager {
+    policy: std::sync::OnceLock<HostPolicy>,
+    draining: AtomicBool,
     settings: SharedSettings,
     teams: Mutex<HashMap<String, Team>>,
     agents: Mutex<HashMap<String, Arc<AgentEntry>>>,
@@ -120,6 +169,8 @@ impl TeamManager {
     ) -> Self {
         Self {
             settings,
+            policy: Default::default(),
+            draining: AtomicBool::new(false),
             teams: Mutex::new(HashMap::new()),
             agents: Mutex::new(HashMap::new()),
             approvals,
@@ -131,6 +182,36 @@ impl TeamManager {
         }
     }
 
+    pub fn configure_host(&self, policy: HostPolicy) -> Result<()> {
+        let mut teams = self.teams.lock();
+        let mut loaded = Vec::new();
+        if let Some(dir) = &policy.team_dir {
+            std::fs::create_dir_all(dir)?;
+            for item in std::fs::read_dir(dir)? {
+                let path = item?.path();
+                if path.extension().is_some_and(|ext| ext == "json") {
+                    let team: Team = serde_json::from_slice(&std::fs::read(&path)?)
+                        .with_context(|| format!("invalid team {}", path.display()))?;
+                    loaded.push(team);
+                }
+            }
+        }
+        anyhow::ensure!(self.policy.set(policy).is_ok(), "host already configured");
+        for team in loaded {
+            teams.insert(team.id.clone(), team);
+        }
+        Ok(())
+    }
+    pub fn drain(&self) {
+        self.draining.store(true, Ordering::SeqCst);
+    }
+    pub fn serve_count(&self) -> usize {
+        self.agents
+            .lock()
+            .values()
+            .filter(|e| !e.connection.shutdown_complete())
+            .count()
+    }
     pub fn settings(&self) -> AppSettings {
         self.settings.read().clone()
     }
@@ -157,13 +238,23 @@ impl TeamManager {
 
     // -- teams ------------------------------------------------------------
 
+    fn save_team(&self, team: &Team) -> Result<()> {
+        if let Some(dir) = self.policy.get().and_then(|p| p.team_dir.as_ref()) {
+            let path = dir.join(format!("{}.json", team.id));
+            let tmp = path.with_extension("tmp");
+            std::fs::write(&tmp, serde_json::to_vec(team)?)?;
+            std::fs::rename(tmp, path)?;
+        }
+        Ok(())
+    }
+
     pub fn create_team(
         &self,
         name: Option<String>,
         goal: Option<String>,
         workspace: PathBuf,
         permission_mode: Option<PermissionMode>,
-    ) -> Team {
+    ) -> Result<Team> {
         let team = Team {
             id: new_uuid_v7(),
             name: name
@@ -175,6 +266,7 @@ impl TeamManager {
                 .unwrap_or_else(|| self.settings().default_permission_mode),
             created_at: now_rfc3339(),
         };
+        self.save_team(&team)?;
         self.teams.lock().insert(team.id.clone(), team.clone());
         let _ = self.events.send(CoreEvent {
             kind: "team-updated".to_string(),
@@ -188,7 +280,7 @@ impl TeamManager {
             delta: None,
             at: now_rfc3339(),
         });
-        team
+        Ok(team)
     }
 
     pub fn get_team(&self, team_id: &str) -> Option<Team> {
@@ -201,10 +293,13 @@ impl TeamManager {
         teams
     }
 
-    fn ensure_default_team(&self, workspace: &std::path::Path) -> Team {
+    fn ensure_default_team(&self, workspace: &std::path::Path) -> Result<Team> {
         let mut teams = self.teams.lock();
-        if let Some(existing) = teams.values().next() {
-            return existing.clone();
+        if let Some(existing) = teams
+            .values()
+            .find(|t| t.name == "Default Team" && std::path::Path::new(&t.workspace) == workspace)
+        {
+            return Ok(existing.clone());
         }
         let team = Team {
             id: new_uuid_v7(),
@@ -214,8 +309,9 @@ impl TeamManager {
             permission_mode: self.settings().default_permission_mode,
             created_at: now_rfc3339(),
         };
+        self.save_team(&team)?;
         teams.insert(team.id.clone(), team.clone());
-        team
+        Ok(team)
     }
 
     // -- models -------------------------------------------------------------
@@ -230,9 +326,12 @@ impl TeamManager {
             }
         }
         let configured = self.settings().muse_path;
-        let models = mct_msp::catalog::fetch_models(configured.as_deref(), None)
+        let mut models = mct_msp::catalog::fetch_models(configured.as_deref(), None)
             .await
             .context("failed to load Muse model catalog")?;
+        if let Some(pin) = self.policy.get().and_then(|p| p.pinned_model.as_ref()) {
+            models.retain(|e| &e.model_id == pin && e.provider_id.as_deref() == Some("meta"));
+        }
         *self.models_cache.lock() = Some((Instant::now(), models.clone()));
         Ok(models)
     }
@@ -280,21 +379,73 @@ impl TeamManager {
 
     // -- spawning -------------------------------------------------------------
 
-    pub async fn spawn_agent(&self, request: SpawnAgentRequest) -> Result<AgentSnapshot> {
+    fn reserve_slot(&self, limit: usize) -> Result<Reservation> {
+        self.active_count
+            .try_update(Ordering::SeqCst, Ordering::SeqCst, |n| {
+                (n < limit).then_some(n + 1)
+            })
+            .map_err(|n| SpawnError::Capacity(n, limit))?;
+        let slot = Reservation(Some(self.active_count.clone()));
+        if self.draining.load(Ordering::SeqCst) {
+            return Err(SpawnError::Draining.into());
+        }
+        Ok(slot)
+    }
+
+    pub async fn spawn_agent(&self, mut request: SpawnAgentRequest) -> Result<AgentSnapshot> {
         let settings = self.settings();
-        anyhow::ensure!(
-            self.active_count() < settings.max_concurrent_agents,
-            "concurrency limit reached ({} agents); stop an agent or raise the limit in settings",
-            settings.max_concurrent_agents
-        );
+        let mut slot = self.reserve_slot(settings.max_concurrent_agents)?;
         let team = match &request.team_id {
             Some(id) => self
                 .get_team(id)
-                .with_context(|| format!("team {id} not found"))?,
-            None => self.ensure_default_team(&request.workspace),
+                .ok_or_else(|| SpawnError::UnknownTeam(id.clone()))?,
+            None => self.ensure_default_team(&request.workspace)?,
         };
         let permission_mode = request.permission_mode.unwrap_or(team.permission_mode);
+        if let Some(policy) = self.policy.get() {
+            if policy.restrict_workspace {
+                request.workspace = request.workspace.canonicalize()?;
+                if !request
+                    .workspace
+                    .starts_with(PathBuf::from(&team.workspace).canonicalize()?)
+                {
+                    return Err(SpawnError::OutsideWorkspace.into());
+                }
+            }
+            if let Some(pin) = &policy.pinned_model {
+                if request.model_id.as_ref().is_some_and(|id| id != pin)
+                    || request
+                        .provider_id
+                        .iter()
+                        .chain(&request.provider_override)
+                        .any(|p| p != "meta")
+                    || request
+                        .reasoning_effort
+                        .as_deref()
+                        .is_some_and(|e| e != "max")
+                    || permission_mode != settings.default_permission_mode
+                {
+                    return Err(SpawnError::Rejected.into());
+                }
+                request.model_id = Some(pin.clone());
+                request.provider_id = Some("meta".into());
+                request.reasoning_effort = Some("max".into());
+            }
+        }
+        let validator = if let Some(schema) = &request.result_schema {
+            let v = jsonschema::validator_for(schema)
+                .map_err(|e| anyhow::anyhow!("invalid result_schema: {e}"))?;
+            request.prompt.push_str(&format!(
+                "\nReturn only JSON matching this schema: {schema}"
+            ));
+            Some(v)
+        } else {
+            None
+        };
         let (model_entry, effort) = self.resolve_model(&request).await?;
+        if self.policy.get().is_some_and(|p| p.pinned_model.is_some()) && model_entry.is_none() {
+            return Err(SpawnError::Rejected.into());
+        }
 
         let binary = mct_msp::locator::resolve_muse_binary(settings.muse_path.as_deref())
             .context("cannot locate Muse CLI")?;
@@ -411,9 +562,11 @@ impl TeamManager {
             output_tokens: None,
             total_tokens: None,
             context_used: None,
+            initial_context_used: None,
             context_window: None,
             error: None,
             result_summary: None,
+            result: None,
             seq: 0,
             historical: false,
             created_at: now_rfc3339(),
@@ -428,11 +581,14 @@ impl TeamManager {
             item_deltas: Mutex::new(HashSet::new()),
             seq: std::sync::atomic::AtomicU64::new(0),
             finished: AtomicBool::new(false),
+            validator,
+            close_after_turn: request.run_timeout.is_some()
+                || self.policy.get().is_some_and(|p| p.close_after_turn),
         });
         self.agents.lock().insert(agent_id.clone(), entry.clone());
-        self.active_count.fetch_add(1, Ordering::SeqCst);
+        slot.0 = None;
 
-        self.spawn_pumps(entry.clone());
+        self.spawn_pumps(entry.clone(), request.run_timeout);
         self.emit_agent(entry.snapshot());
 
         let (turn_id, _raw) = match connection
@@ -447,7 +603,7 @@ impl TeamManager {
             Ok(pair) => pair,
             Err(err) => {
                 self.agents.lock().remove(&agent_id);
-                self.active_count.fetch_sub(1, Ordering::SeqCst);
+                self.finish_entry(&entry);
                 entry.update(|s| {
                     s.status = AgentStatus::Failed;
                     s.error = Some(err.to_string());
@@ -462,14 +618,15 @@ impl TeamManager {
         Ok(snap)
     }
 
-    fn spawn_pumps(&self, entry: Arc<AgentEntry>) {
+    fn spawn_pumps(&self, entry: Arc<AgentEntry>, run_timeout: Option<Duration>) {
+        let (done, mut stopped) = tokio::sync::oneshot::channel::<()>();
         // Server requests -> approval queue.
         if let Some(mut rx) = entry.connection.take_server_requests() {
             let approvals = self.approvals.clone();
             let entry_clone = entry.clone();
             let events = self.events.clone();
             tokio::spawn(async move {
-                while let Some(req) = rx.recv().await {
+                while let Some(req) = tokio::select! {req=rx.recv()=>req,_=&mut stopped=>None} {
                     match req.method.as_str() {
                         "approval/request" => {
                             let item = approval_item_from_params(&entry_clone, &req.params);
@@ -511,9 +668,24 @@ impl TeamManager {
         let approvals = self.approvals.clone();
         let active_count = self.active_count.clone();
         let history = self.history.clone();
+        let close = entry.close_after_turn;
         tokio::spawn(async move {
+            let deadline = async {
+                match run_timeout {
+                    Some(d) => tokio::time::sleep(d).await,
+                    None => std::future::pending::<()>().await,
+                }
+            };
+            tokio::pin!(deadline);
             loop {
-                let note = match notify_rx.recv().await {
+                let note = match tokio::select! {
+                    biased;
+                    _ = &mut deadline => Ok(mct_msp::client::MspNotification {
+                        method: "turn/completed".into(),
+                        params: json!({"terminal":"failed","error":{"message":"run_timeout_secs exceeded"}}),
+                    }),
+                    next = notify_rx.recv() => next,
+                } {
                     Ok(n) => n,
                     Err(broadcast::error::RecvError::Lagged(_)) => {
                         // AP-14: resync this agent with a full snapshot
@@ -532,6 +704,13 @@ impl TeamManager {
                     &note.method,
                     &note.params,
                 );
+                if entry_clone.finished.load(Ordering::SeqCst)
+                    && (close || entry_clone.connection.is_closed())
+                {
+                    let _ = done.send(());
+                    entry_clone.connection.shutdown().await;
+                    break;
+                }
             }
         });
     }
@@ -543,6 +722,40 @@ impl TeamManager {
         live.or_else(|| self.history.get(agent_id))
     }
 
+    pub fn agent_summaries(
+        &self,
+        team: Option<&str>,
+        status: Option<&str>,
+        limit: usize,
+    ) -> Vec<Value> {
+        let mut rows = Vec::new();
+        let mut collect = |s: &AgentSnapshot, historical: bool| {
+            if team.is_some_and(|t| t != s.team_id)
+                || status.is_some_and(|t| t != s.status.as_str())
+            {
+                return;
+            }
+            rows.push(json!({
+                "agent_id":s.agent_id, "team_id":s.team_id, "status":s.status.as_str(),
+                "created_at":s.created_at, "updated_at":s.updated_at, "historical":historical,
+                "initial_context_used":s.initial_context_used, "context_used":s.context_used,
+                "prompt_bytes":s.prompt.len()
+            }));
+        };
+        let agents = self.agents.lock();
+        for entry in agents.values() {
+            collect(&entry.snapshot.lock(), false);
+        }
+        self.history.visit(|s| {
+            if !agents.contains_key(&s.agent_id) {
+                collect(s, true)
+            }
+        });
+        drop(agents);
+        rows.sort_by(|a, b| b["created_at"].as_str().cmp(&a["created_at"].as_str()));
+        rows.truncate(limit);
+        rows
+    }
     pub fn list_agents(&self, team_id: Option<&str>) -> Vec<AgentSnapshot> {
         let guard = self.agents.lock();
         let mut out: Vec<AgentSnapshot> = guard
@@ -644,14 +857,23 @@ impl TeamManager {
         );
         let session_id = snap.session_id.clone();
         if snap.status.is_terminal() {
+            anyhow::ensure!(
+                !entry.close_after_turn && !entry.connection.is_closed(),
+                "agent session closed"
+            );
+            let mut slot = self.reserve_slot(self.settings().max_concurrent_agents)?;
+            anyhow::ensure!(
+                entry.finished.swap(false, Ordering::SeqCst),
+                "agent is already running"
+            );
+            slot.0 = None;
             // Follow-up turn on the still-live connection.
             entry.update(|s| {
                 s.status = AgentStatus::Running;
                 s.error = None;
                 s.finished_at = None;
             });
-            entry.finished.store(false, Ordering::SeqCst);
-            self.active_count.fetch_add(1, Ordering::SeqCst);
+
             let effort = snap.reasoning_effort.clone();
             match entry
                 .connection
@@ -682,6 +904,7 @@ impl TeamManager {
                 None => None,
             };
             if steered.is_none() {
+                anyhow::ensure!(!entry.close_after_turn, "could not steer the current turn");
                 // Turn may have ended between read and steer; queue a
                 // fresh turn instead of losing the message.
                 let effort = snap.reasoning_effort.clone();
@@ -703,16 +926,21 @@ impl TeamManager {
         let snap = entry.snapshot();
         if !snap.status.is_terminal() {
             let turn_id = entry.turn_id.lock().clone();
-            let _ = entry
-                .connection
-                .turn_interrupt(&snap.session_id, turn_id.as_deref())
-                .await;
+            let _ = tokio::time::timeout(
+                Duration::from_secs(3),
+                entry
+                    .connection
+                    .turn_interrupt(&snap.session_id, turn_id.as_deref()),
+            )
+            .await;
+        }
+        if !entry.finished.swap(true, Ordering::SeqCst) {
+            self.active_count.fetch_sub(1, Ordering::SeqCst);
             entry.update(|s| {
                 s.status = AgentStatus::Stopped;
                 s.finished_at = Some(now_rfc3339());
             });
             self.approvals.clear_agent(agent_id);
-            self.finish_entry(&entry);
             self.persist_history(&entry);
         }
         entry.connection.shutdown().await;
@@ -722,10 +950,16 @@ impl TeamManager {
     }
 
     pub async fn shutdown_all(&self) {
-        let ids: Vec<String> = self.agents.lock().keys().cloned().collect();
-        for id in ids {
-            let _ = self.stop_agent(&id).await;
-        }
+        let ids: Vec<String> = self
+            .agents
+            .lock()
+            .iter()
+            .filter(|(_, e)| {
+                !e.finished.load(Ordering::SeqCst) || !e.connection.shutdown_complete()
+            })
+            .map(|(id, _)| id.clone())
+            .collect();
+        futures_util::future::join_all(ids.iter().map(|id| self.stop_agent(id))).await;
     }
 
     fn finish_entry(&self, entry: &AgentEntry) {
@@ -1001,6 +1235,7 @@ fn handle_notification(
             let window = params.get("windowTokens").and_then(Value::as_i64);
             entry.update(|s| {
                 if used.is_some() {
+                    s.initial_context_used = s.initial_context_used.or(used);
                     s.context_used = used;
                 }
                 if window.is_some() {
@@ -1031,7 +1266,17 @@ fn handle_notification(
             });
             let _ = events.send(CoreEvent::agent_updated(entry.snapshot()));
         }
-        "turn/completed" => {
+        "turn/completed" | "mct/hostExited" => {
+            if entry.finished.swap(true, Ordering::SeqCst) {
+                return;
+            }
+            approvals.clear_agent(&entry.snapshot.lock().agent_id);
+            let exit = json!({"terminal":"failed","error":{"message":"Muse host exited before completion"}});
+            let params = if method == "mct/hostExited" {
+                &exit
+            } else {
+                params
+            };
             let terminal = params
                 .get("terminal")
                 .and_then(Value::as_str)
@@ -1069,6 +1314,15 @@ fn handle_notification(
                     match terminal.as_str() {
                         "completed" => {
                             s.status = AgentStatus::Completed;
+                            if let Some(v) = &entry.validator {
+                                s.result = serde_json::from_str::<Value>(s.output.trim())
+                                    .ok()
+                                    .filter(|r| v.is_valid(r));
+                                if s.result.is_none() {
+                                    s.status = AgentStatus::Failed;
+                                    s.error = Some("Output does not match result_schema".into());
+                                }
+                            }
                             let tail = tail_text(&s.output, 2000);
                             if !tail.trim().is_empty() {
                                 s.result_summary = Some(tail);
@@ -1087,9 +1341,7 @@ fn handle_notification(
                 }
                 s.finished_at = Some(now_rfc3339());
             });
-            if !entry.finished.swap(true, Ordering::SeqCst) {
-                active_count.fetch_sub(1, Ordering::SeqCst);
-            }
+            active_count.fetch_sub(1, Ordering::SeqCst);
             history.append(&entry.snapshot());
             let _ = events.send(CoreEvent::agent_updated(entry.snapshot()));
         }
@@ -1469,6 +1721,22 @@ fn user_input_item_from_params(entry: &AgentEntry, params: &Value) -> UserInputI
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn capacity_is_reserved_before_start_and_released_on_drop() {
+        let (manager, _, _) = crate::build_core(Default::default());
+        let slot = manager.reserve_slot(1).unwrap();
+        assert!(matches!(
+            manager
+                .reserve_slot(1)
+                .err()
+                .unwrap()
+                .downcast_ref::<SpawnError>(),
+            Some(SpawnError::Capacity(1, 1))
+        ));
+        drop(slot);
+        assert_eq!(manager.active_count(), 0);
+    }
 
     #[test]
     fn token_usage_extraction_shapes() {

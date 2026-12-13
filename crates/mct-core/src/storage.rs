@@ -193,6 +193,11 @@ impl HistoryStore {
         }
     }
 
+    pub(crate) fn visit(&self, mut f: impl FnMut(&AgentSnapshot)) {
+        for s in self.entries.lock().iter() {
+            f(s)
+        }
+    }
     pub fn list(&self) -> Vec<AgentSnapshot> {
         self.entries.lock().clone()
     }
