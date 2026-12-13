@@ -29,6 +29,12 @@ async fn main() -> Result<()> {
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => Default::default(),
         Err(e) => return Err(e.into()),
     };
+    if std::env::var("MCT_TOKEN_STDIN").as_deref() == Ok("1") {
+        let mut token = String::new();
+        std::io::stdin().read_line(&mut token)?;
+        anyhow::ensure!(!token.trim().is_empty(), "empty token on stdin");
+        config.bearer_token = Some(token.trim().into());
+    }
     if config.bearer_token_value().is_none() && !config.token_disabled {
         config.ensure_bearer_token();
         settings::save(&config)?;
@@ -39,6 +45,16 @@ async fn main() -> Result<()> {
     config.mcp_enabled = true;
     if let Ok(limit) = std::env::var("MYGUI_MCT_MAX_AGENTS") {
         config.max_concurrent_agents = limit.parse().context("invalid MYGUI_MCT_MAX_AGENTS")?;
+    }
+    if let Ok(path) = std::env::var("MYGUI_MUSE_EXEC") {
+        config.muse_path = Some(path);
+    }
+    if let Ok(port) = std::env::var("MYGUI_MCT_PORT") {
+        config.mcp_port = port.parse()?;
+    }
+    if let Ok(mode) = std::env::var("MCT_PERMISSION_MODE") {
+        config.default_permission_mode =
+            mct_core::PermissionMode::parse(&mode).context("invalid MCT_PERMISSION_MODE")?;
     }
     config.validate()?;
     let port = config.mcp_port;
@@ -53,6 +69,7 @@ async fn main() -> Result<()> {
     let (manager, shared, _) = build_core(config);
     manager.configure_host(HostPolicy {
         close_after_turn: true,
+        list_output: std::env::var("MCT_LIST_OUTPUT").as_deref() == Ok("1"),
         restrict_workspace: true,
         pinned_model: pin,
         team_dir: Some(settings::data_dir().join("headless-teams")),

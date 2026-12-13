@@ -118,6 +118,9 @@ pub fn tool_definitions(orchestrator_scope: bool) -> Vec<Value> {
                     "timeout_secs": {"type":"integer","description":"Legacy alias for wait_timeout_secs."},
                     "run_timeout_secs":{"type":"integer","minimum":1,"maximum":86400,"description":"Optional hard turn deadline. Closes the session after the turn."},
                     "wait_timeout_secs":{"type":"integer","default":600,"maximum":86400,"description":"Only bounds wait=true. Never stops the agent."},
+                    "queue":{"type":"boolean","default":false,"description":"External clients can wait in FIFO order for capacity."},
+                    "queue_timeout_secs":{"type":"integer","minimum":1,"maximum":86400,"default":600},
+                    "resume_agent_id":{"type":"string","description":"Resume a durable finished worker with a new prompt. External scope, same team and workspace."},
                     "depends_on":{"type":"string","description":"Wait for successful completion of this agent in the same explicit team before spawning."},
                     "dependency_timeout_secs":{"type":"integer","default":600,"maximum":86400},
                     "result_schema":{"type":"object","description":"Require JSON-only output matching this inline JSON Schema."},
@@ -180,7 +183,13 @@ pub fn tool_definitions(orchestrator_scope: bool) -> Vec<Value> {
             "List compact agent summaries, newest first. Use mct_get_agent_status for full details.",
             json!({
                 "type": "object",
-                "properties": {"team_id": {"type": "string"},"status":{"type":"string"},"limit":{"type":"integer","default":100,"maximum":1000}},
+                "properties": {
+                    "team_id":{"type":"string"}, "status":{"type":"string"},
+                    "since":{"type":"string","format":"date-time","description":"Inclusive updated_at lower bound."},
+                    "until":{"type":"string","format":"date-time","description":"Exclusive updated_at upper bound."},
+                    "fields":{"type":"array","minItems":1,"items":{"type":"string","enum":["agent_id","team_id","status","created_at","updated_at","historical","initial_context_used","context_used","prompt_bytes","role","workspace","model_id","provider_id","reasoning_effort","context_window","total_tokens","output","startup_bytes"]}},
+                    "limit":{"type":"integer","default":100,"maximum":1000}
+                },
             }),
         ),
     ];
@@ -205,6 +214,9 @@ pub fn tool_definitions(orchestrator_scope: bool) -> Vec<Value> {
                 "type": "object",
                 "properties": {
                     "goal": {"type": "string"},
+                    "steps":{"type":"array","minItems":1,"maxItems":32,"items":{"type":"string"},"description":"Sequential worker prompts in one workspace without an orchestrator model. Requires wait=true. Stops on failure."},
+                    "provider":{"type":"string"}, "no_session_log":{"type":"boolean"},
+                    "queue_timeout_secs":{"type":"integer"},"run_timeout_secs":{"type":"integer"},
                     "workspace": {"type": "string"},
                     "name": {"type": "string"},
                     "model": {"type": "string"},

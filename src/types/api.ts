@@ -75,6 +75,7 @@ export interface AgentSnapshot {
   context_window: number | null;
   error: string | null;
   result?: unknown;
+  startup_bytes?: Record<string, number>;
   initial_context_used?: number | null;
   result_summary: string | null;
   seq: number;

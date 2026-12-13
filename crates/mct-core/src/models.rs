@@ -192,6 +192,8 @@ pub struct AgentSnapshot {
     pub context_used: Option<i64>,
     #[serde(default)]
     pub initial_context_used: Option<i64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub startup_bytes: Option<Value>,
     #[serde(default)]
     pub context_window: Option<i64>,
     #[serde(default)]

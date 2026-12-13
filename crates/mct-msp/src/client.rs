@@ -316,6 +316,21 @@ impl MspConnection {
         Ok(parse_model_list(&result))
     }
 
+    pub async fn session_resume(&self, id: &str, approval: &str, profile: &str) -> Result<Value> {
+        let snapshot=self.request("session/resume",json!({
+            "commandId":new_uuid_v7(),"sessionId":id,"excludeItems":true,"permissionProfile":profile
+        })).await.context("session/resume failed")?;
+        self.request(
+            "session/setApprovalMode",
+            json!({
+                "commandId":new_uuid_v7(),"sessionId":id,"mode":approval
+            }),
+        )
+        .await
+        .context("setting resumed approval mode failed")?;
+        Ok(snapshot)
+    }
+
     /// `session/start` with canonical verbatim workspace roots.
     /// `extra` merges additional params (config, modelId, ...).
     /// Retries transient `sessionInUse` (-32021) for up to 10s with a

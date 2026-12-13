@@ -23,6 +23,7 @@ async fn restart_policy_and_failed_admission() {
                 pinned_model: Some("allowed".into()),
                 restrict_workspace: true,
                 close_after_turn: true,
+                list_output: false,
             })
             .unwrap();
         let orchestrator = Arc::new(OrchestratorService::new(
@@ -59,11 +60,27 @@ async fn restart_policy_and_failed_admission() {
         assert_eq!(error["code"], code);
         assert_eq!(ctx.manager.active_count(), 0);
     }
+    let list = call(
+        &ctx,
+        "mct_list_agents",
+        json!({"since":"2020-01-01T00:00:00Z","until":"2020-01-01T00:00:01Z","fields":["status"]}),
+    )
+    .await;
+    assert_eq!(list["agents"], json!([]));
+    let invalid = call(&ctx, "mct_list_agents", json!({"since":"invalid"})).await;
+    assert_eq!(invalid["code"], "tool_error");
     ctx.manager.drain();
     assert_eq!(
         call(&ctx, "mct_spawn_agent", json!({"team_id":id,"prompt":"x"})).await["code"],
         "draining"
     );
+    let queued = call(
+        &ctx,
+        "mct_spawn_agent",
+        json!({"team_id":id,"prompt":"x","queue":true}),
+    )
+    .await;
+    assert_eq!(queued["code"], "draining");
     std::fs::remove_file(dir.join(format!("{id}.json"))).unwrap();
     std::fs::remove_dir(dir).unwrap();
 }

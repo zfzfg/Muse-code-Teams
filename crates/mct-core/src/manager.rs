@@ -111,6 +111,7 @@ pub enum SpawnError {
     Rejected,
     OutsideWorkspace,
     Draining,
+    QueueTimeout,
 }
 impl std::fmt::Display for SpawnError {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
@@ -122,17 +123,31 @@ impl std::fmt::Display for SpawnError {
                 "request conflicts with server model, provider, effort or permission policy"
             ),
             Self::OutsideWorkspace => write!(f, "workspace outside team root"),
+            Self::QueueTimeout => write!(f, "timeout waiting for a free agent slot"),
             Self::Draining => write!(f, "server draining"),
         }
     }
 }
 impl std::error::Error for SpawnError {}
 
-struct Reservation(Option<Arc<AtomicUsize>>);
+#[derive(Default)]
+struct Slots {
+    used: AtomicUsize,
+    available: tokio::sync::Notify,
+    queue: tokio::sync::Mutex<()>,
+}
+impl Slots {
+    fn release(&self) {
+        self.used.fetch_sub(1, Ordering::SeqCst);
+        self.available.notify_one();
+    }
+}
+
+struct Reservation(Option<Arc<Slots>>);
 impl Drop for Reservation {
     fn drop(&mut self) {
         if let Some(count) = &self.0 {
-            count.fetch_sub(1, Ordering::SeqCst);
+            count.release();
         }
     }
 }
@@ -143,6 +158,7 @@ pub struct HostPolicy {
     pub restrict_workspace: bool,
     pub pinned_model: Option<String>,
     pub team_dir: Option<PathBuf>,
+    pub list_output: bool,
 }
 
 pub struct TeamManager {
@@ -155,7 +171,7 @@ pub struct TeamManager {
     pub audit: Arc<AuditStore>,
     pub history: Arc<HistoryStore>,
     events: broadcast::Sender<CoreEvent>,
-    active_count: Arc<AtomicUsize>,
+    active_count: Arc<Slots>,
     models_cache: ModelsCache,
 }
 
@@ -177,7 +193,7 @@ impl TeamManager {
             audit,
             history,
             events,
-            active_count: Arc::new(AtomicUsize::new(0)),
+            active_count: Arc::default(),
             models_cache: Arc::new(Mutex::new(None)),
         }
     }
@@ -204,6 +220,7 @@ impl TeamManager {
     }
     pub fn drain(&self) {
         self.draining.store(true, Ordering::SeqCst);
+        self.active_count.available.notify_one();
     }
     pub fn serve_count(&self) -> usize {
         self.agents
@@ -229,7 +246,7 @@ impl TeamManager {
     }
 
     pub fn active_count(&self) -> usize {
-        self.active_count.load(Ordering::SeqCst)
+        self.active_count.used.load(Ordering::SeqCst)
     }
 
     fn emit_agent(&self, snapshot: AgentSnapshot) {
@@ -381,6 +398,7 @@ impl TeamManager {
 
     fn reserve_slot(&self, limit: usize) -> Result<Reservation> {
         self.active_count
+            .used
             .try_update(Ordering::SeqCst, Ordering::SeqCst, |n| {
                 (n < limit).then_some(n + 1)
             })
@@ -392,9 +410,49 @@ impl TeamManager {
         Ok(slot)
     }
 
-    pub async fn spawn_agent(&self, mut request: SpawnAgentRequest) -> Result<AgentSnapshot> {
+    async fn wait_slot(&self, timeout: Duration) -> Result<Reservation> {
+        tokio::time::timeout(timeout, async {
+            // Tokio's FIFO lock orders waiters and drops cancelled requests.
+            let _head = self.active_count.queue.lock().await;
+            loop {
+                if self.draining.load(Ordering::SeqCst) {
+                    return Err(SpawnError::Draining.into());
+                }
+                match self.reserve_slot(self.settings().max_concurrent_agents) {
+                    Ok(slot) => return Ok(slot),
+                    Err(e)
+                        if matches!(
+                            e.downcast_ref::<SpawnError>(),
+                            Some(SpawnError::Capacity(..))
+                        ) => {}
+                    Err(e) => return Err(e),
+                }
+                tokio::select! {
+                    _=self.active_count.available.notified()=>{},
+                    // Shared desktop settings may raise the limit without a release.
+                    _=tokio::time::sleep(Duration::from_secs(1))=>{},
+                }
+            }
+        })
+        .await
+        .map_err(|_| SpawnError::QueueTimeout)?
+    }
+
+    pub async fn spawn_agent(&self, request: SpawnAgentRequest) -> Result<AgentSnapshot> {
+        self.spawn_with_options(request, None, None).await
+    }
+
+    pub async fn spawn_with_options(
+        &self,
+        mut request: SpawnAgentRequest,
+        queue: Option<Duration>,
+        resume_agent: Option<&str>,
+    ) -> Result<AgentSnapshot> {
         let settings = self.settings();
-        let mut slot = self.reserve_slot(settings.max_concurrent_agents)?;
+        let mut slot = match queue {
+            Some(timeout) => self.wait_slot(timeout).await?,
+            None => self.reserve_slot(settings.max_concurrent_agents)?,
+        };
         let team = match &request.team_id {
             Some(id) => self
                 .get_team(id)
@@ -432,6 +490,37 @@ impl TeamManager {
                 request.reasoning_effort = Some("max".into());
             }
         }
+        let resume = if let Some(id) = resume_agent {
+            let previous = self.get_agent(id).context("unknown resume agent")?;
+            anyhow::ensure!(
+                previous.role == AgentRole::Worker
+                    && previous.status.is_terminal()
+                    && previous.team_id == team.id
+                    && !request.no_session_log,
+                "resume requires a finished worker from the same team and durable storage"
+            );
+            anyhow::ensure!(
+                PathBuf::from(&previous.workspace).canonicalize()?
+                    == request.workspace.canonicalize()?
+                    && previous.permission_mode == permission_mode
+                    && request
+                        .model_id
+                        .as_ref()
+                        .is_none_or(|v| Some(v) == previous.model_id.as_ref())
+                    && request
+                        .provider_id
+                        .as_ref()
+                        .is_none_or(|v| Some(v) == previous.provider_id.as_ref()),
+                "resume requires unchanged workspace, model, provider and permissions"
+            );
+            request.model_id = previous.model_id;
+            request.provider_id = previous.provider_id;
+            request.reasoning_effort = request.reasoning_effort.or(previous.reasoning_effort);
+            Some(previous.session_id)
+        } else {
+            None
+        };
+        let task_bytes = request.prompt.len();
         let validator = if let Some(schema) = &request.result_schema {
             let v = jsonschema::validator_for(schema)
                 .map_err(|e| anyhow::anyhow!("invalid result_schema: {e}"))?;
@@ -491,7 +580,7 @@ impl TeamManager {
             );
         }
 
-        let session_id = new_uuid_v7();
+        let session_id = resume.clone().unwrap_or_else(new_uuid_v7);
         let mut extra = json!({});
         if let Some(entry) = &model_entry {
             extra["modelId"] = json!(entry.model_id);
@@ -519,18 +608,28 @@ impl TeamManager {
         } else {
             Some(permission_mode.permission_profile())
         };
-        if let Err(err) = connection
-            .session_start(
-                &session_id,
-                &request.workspace,
-                permission_mode.approval_mode(),
-                permission_profile,
-                extra,
-            )
-            .await
-        {
+        let started = if resume.is_some() {
+            connection
+                .session_resume(
+                    &session_id,
+                    permission_mode.approval_mode(),
+                    permission_mode.permission_profile(),
+                )
+                .await
+        } else {
+            connection
+                .session_start(
+                    &session_id,
+                    &request.workspace,
+                    permission_mode.approval_mode(),
+                    permission_profile,
+                    extra,
+                )
+                .await
+        };
+        if let Err(err) = started {
             connection.shutdown().await;
-            return Err(err).context("session/start failed");
+            return Err(err).context("opening Muse session failed");
         }
 
         let agent_id = new_uuid_v7();
@@ -563,6 +662,11 @@ impl TeamManager {
             total_tokens: None,
             context_used: None,
             initial_context_used: None,
+            startup_bytes: Some(json!({
+                "task":task_bytes, "schema_instruction":request.prompt.len()-task_bytes,
+                "developer_prefix":request.developer_prefix.as_ref().map_or(0,String::len),
+                "session_mcp_config":request.session_mcp_servers.as_ref().map_or(0,|v|v.to_string().len())
+            })),
             context_window: None,
             error: None,
             result_summary: None,
@@ -573,6 +677,14 @@ impl TeamManager {
             updated_at: now_rfc3339(),
             finished_at: None,
         };
+        if !request.no_session_log && self.policy.get().is_some_and(|p| p.close_after_turn) {
+            // Terminal history replaces this record. An abrupt restart leaves
+            // the durable session ID available for explicit recovery.
+            let mut checkpoint = snapshot.clone();
+            checkpoint.status = AgentStatus::Failed;
+            checkpoint.error = Some("Server interrupted before turn completion".into());
+            self.history.append(&checkpoint);
+        }
         let entry = Arc::new(AgentEntry {
             snapshot: Mutex::new(snapshot),
             connection: connection.clone(),
@@ -608,6 +720,7 @@ impl TeamManager {
                     s.status = AgentStatus::Failed;
                     s.error = Some(err.to_string());
                 });
+                self.persist_history(&entry);
                 connection.shutdown().await;
                 return Err(err).context("turn/start failed");
             }
@@ -726,8 +839,10 @@ impl TeamManager {
         &self,
         team: Option<&str>,
         status: Option<&str>,
-        limit: usize,
+        include_output: Option<bool>,
     ) -> Vec<Value> {
+        let output =
+            include_output.unwrap_or_else(|| self.policy.get().is_some_and(|p| p.list_output));
         let mut rows = Vec::new();
         let mut collect = |s: &AgentSnapshot, historical: bool| {
             if team.is_some_and(|t| t != s.team_id)
@@ -735,12 +850,19 @@ impl TeamManager {
             {
                 return;
             }
-            rows.push(json!({
+            let mut row = json!({
+                "role":s.role, "workspace":s.workspace,"model_id":s.model_id,
+                "provider_id":s.provider_id, "reasoning_effort":s.reasoning_effort,
+                "context_window":s.context_window, "total_tokens":s.total_tokens,
                 "agent_id":s.agent_id, "team_id":s.team_id, "status":s.status.as_str(),
                 "created_at":s.created_at, "updated_at":s.updated_at, "historical":historical,
                 "initial_context_used":s.initial_context_used, "context_used":s.context_used,
-                "prompt_bytes":s.prompt.len()
-            }));
+                "prompt_bytes":s.prompt.len(), "startup_bytes":s.startup_bytes
+            });
+            if output {
+                row["output"] = json!(s.output);
+            }
+            rows.push(row);
         };
         let agents = self.agents.lock();
         for entry in agents.values() {
@@ -753,7 +875,7 @@ impl TeamManager {
         });
         drop(agents);
         rows.sort_by(|a, b| b["created_at"].as_str().cmp(&a["created_at"].as_str()));
-        rows.truncate(limit);
+
         rows
     }
     pub fn list_agents(&self, team_id: Option<&str>) -> Vec<AgentSnapshot> {
@@ -935,7 +1057,7 @@ impl TeamManager {
             .await;
         }
         if !entry.finished.swap(true, Ordering::SeqCst) {
-            self.active_count.fetch_sub(1, Ordering::SeqCst);
+            self.active_count.release();
             entry.update(|s| {
                 s.status = AgentStatus::Stopped;
                 s.finished_at = Some(now_rfc3339());
@@ -964,7 +1086,7 @@ impl TeamManager {
 
     fn finish_entry(&self, entry: &AgentEntry) {
         if !entry.finished.swap(true, Ordering::SeqCst) {
-            self.active_count.fetch_sub(1, Ordering::SeqCst);
+            self.active_count.release();
         }
     }
 
@@ -1091,7 +1213,7 @@ fn handle_notification(
     entry: &AgentEntry,
     events: &broadcast::Sender<CoreEvent>,
     approvals: &ApprovalQueue,
-    active_count: &AtomicUsize,
+    active_count: &Slots,
     history: &HistoryStore,
     method: &str,
     params: &Value,
@@ -1341,7 +1463,7 @@ fn handle_notification(
                 }
                 s.finished_at = Some(now_rfc3339());
             });
-            active_count.fetch_sub(1, Ordering::SeqCst);
+            active_count.release();
             history.append(&entry.snapshot());
             let _ = events.send(CoreEvent::agent_updated(entry.snapshot()));
         }

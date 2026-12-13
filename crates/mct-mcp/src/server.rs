@@ -265,7 +265,10 @@ async fn handle_health(State(state): State<McpState>, headers: HeaderMap) -> Res
     .into_response()
 }
 
-async fn handle_sse_stream(State(state): State<McpState>) -> Response {
+async fn handle_sse_stream(State(state): State<McpState>, headers: HeaderMap) -> Response {
+    if !state.authorized(&headers) {
+        return StatusCode::UNAUTHORIZED.into_response();
+    }
     if !state.is_enabled() {
         return (
             StatusCode::SERVICE_UNAVAILABLE,
@@ -277,16 +280,35 @@ async fn handle_sse_stream(State(state): State<McpState>) -> Response {
         )
             .into_response();
     }
-    let (tx, rx) = tokio::sync::mpsc::channel::<String>(8);
+    let mut events = state.context.manager.subscribe();
+    let (tx, rx) = tokio::sync::mpsc::channel::<String>(32);
     tokio::spawn(async move {
         let mut interval = tokio::time::interval(std::time::Duration::from_secs(15));
-        interval.tick().await;
+        let mut last = std::collections::HashMap::new();
         loop {
-            let payload = "event: ping\ndata: {}\n\n";
-            if tx.send(payload.to_string()).await.is_err() {
+            let frame = tokio::select! {
+                _=tx.closed()=>break,
+                _=interval.tick()=>"event: ping\ndata: {}\n\n".to_string(),
+                event=events.recv()=>match event{
+                    Ok(event)=>{
+                        let Some(agent)=event.agent else {continue};
+                        if last.insert(agent.agent_id.clone(),agent.status)==Some(agent.status){continue}
+                        let data=json!({
+                            "agent_id":agent.agent_id,"team_id":agent.team_id,
+                            "status":agent.status.as_str(),"updated_at":agent.updated_at
+                        });
+                        format!("event: agent_status\ndata: {data}\n\n")
+                    },
+                    Err(tokio::sync::broadcast::error::RecvError::Lagged(_))=>{
+                        last.clear();
+                        "event: resync\ndata: {}\n\n".to_string()
+                    },
+                    Err(_)=>break,
+                }
+            };
+            if !state.is_enabled() || !state.authorized(&headers) || tx.send(frame).await.is_err() {
                 break;
             }
-            interval.tick().await;
         }
     });
     let stream = tokio_stream::wrappers::ReceiverStream::new(rx)

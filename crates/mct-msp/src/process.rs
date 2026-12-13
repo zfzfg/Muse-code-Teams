@@ -144,6 +144,23 @@ pub fn spawn_muse(config: &SpawnConfig) -> Result<SpawnedMuse> {
     command.kill_on_drop(true);
     #[cfg(unix)]
     command.process_group(0);
+    #[cfg(target_os = "linux")]
+    {
+        let parent = std::process::id();
+        // Only async-signal-safe syscalls between fork and exec. Check the
+        // parent again to cover exit before the death signal was installed.
+        unsafe {
+            command.pre_exec(move || {
+                if libc::prctl(libc::PR_SET_PDEATHSIG, libc::SIGKILL, 0, 0, 0) != 0 {
+                    return Err(std::io::Error::last_os_error());
+                }
+                if libc::getppid() as u32 != parent {
+                    return Err(std::io::Error::from_raw_os_error(libc::ECHILD));
+                }
+                Ok(())
+            });
+        }
+    }
     let mut child = command
         .spawn()
         .with_context(|| format!("failed to spawn {}", config.binary.display()))?;

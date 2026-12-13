@@ -218,6 +218,7 @@ pub async fn dispatch_tool(
                 }
                 Some(SpawnError::Rejected) => json!({"code":"model_rejected"}),
                 Some(SpawnError::OutsideWorkspace) => json!({"code":"workspace_rejected"}),
+                Some(SpawnError::QueueTimeout) => json!({"code":"queue_timeout"}),
                 Some(SpawnError::Draining) => json!({"code":"draining"}),
                 None => json!({"code":"tool_error"}),
             };
@@ -361,7 +362,46 @@ async fn execute(ctx: &ToolContext, scope: &Scope, name: &str, args: &Value) -> 
                 .into_iter()
                 .filter(|t| team_filter.is_none_or(|id| id == t.id))
                 .collect();
-            let mut data = json!({"teams":teams,"agents":manager.agent_summaries(team_filter,arg_str(args,"status"),arg_u64(args,"limit",100).clamp(1,1000) as usize)});
+            let time = |key: &str| -> Result<Option<String>> {
+                args.get(key)
+                    .map(|raw| {
+                        let parsed = chrono::DateTime::parse_from_rfc3339(
+                            raw.as_str().context("expected RFC3339 timestamp")?,
+                        )?;
+                        Ok(parsed
+                            .to_utc()
+                            .to_rfc3339_opts(chrono::SecondsFormat::Secs, true))
+                    })
+                    .transpose()
+            };
+            let since = time("since")?;
+            let until = time("until")?;
+            let mut rows = manager.agent_summaries(
+                team_filter,
+                arg_str(args, "status"),
+                args.get("fields")
+                    .and_then(Value::as_array)
+                    .map(|keys| keys.iter().any(|v| v == "output")),
+            );
+            rows.retain(|row| {
+                let updated = row["updated_at"].as_str().unwrap_or_default();
+                since.as_deref().is_none_or(|v| updated >= v)
+                    && until.as_deref().is_none_or(|v| updated < v)
+            });
+            rows.truncate(arg_u64(args, "limit", 100).clamp(1, 1000) as usize);
+            if let Some(fields) = args.get("fields") {
+                let keys = fields.as_array().context("fields must be an array")?;
+                anyhow::ensure!(
+                    !keys.is_empty() && keys.iter().all(Value::is_string),
+                    "expected non-empty field names"
+                );
+                for row in &mut rows {
+                    if let Some(obj) = row.as_object_mut() {
+                        obj.retain(|key, _| keys.iter().any(|k| k == key.as_str()));
+                    }
+                }
+            }
+            let mut data = json!({"teams":teams,"agents":rows});
             if matches!(scope, Scope::External) {
                 data["active"] = json!(manager.active_count());
                 data["limit"] = json!(manager.settings().max_concurrent_agents);
@@ -374,6 +414,56 @@ async fn execute(ctx: &ToolContext, scope: &Scope, name: &str, args: &Value) -> 
                 .context("goal is required")?
                 .to_string();
             let workspace = workspace_arg(args, &std::env::current_dir()?)?;
+            if let Some(steps) = args.get("steps") {
+                let steps = steps.as_array().context("steps must be an array")?;
+                anyhow::ensure!(
+                    (1..=32).contains(&steps.len())
+                        && steps
+                            .iter()
+                            .all(|s| s.as_str().is_some_and(|p| !p.trim().is_empty())),
+                    "expected 1 to 32 non-empty step prompts"
+                );
+                anyhow::ensure!(
+                    arg_bool(args, "wait", true),
+                    "deterministic pipelines require wait=true"
+                );
+                let team = manager.create_team(
+                    arg_str(args, "name").map(String::from),
+                    Some(goal.clone()),
+                    workspace.clone(),
+                    parse_permission(args)?,
+                )?;
+                let mut workers = Vec::new();
+                let mut success = true;
+                for step in steps {
+                    let mut worker = json!({
+                        "prompt":format!("{}\n{}",goal,step.as_str().unwrap()),
+                        "team_id":team.id,"workspace":workspace,"queue":true,"wait":true,
+                        "wait_timeout_secs":arg_u64(args,"timeout_secs",1800)
+                    });
+                    for key in [
+                        "model",
+                        "provider",
+                        "reasoning_effort",
+                        "permission_mode",
+                        "no_session_log",
+                        "run_timeout_secs",
+                        "queue_timeout_secs",
+                    ] {
+                        if let Some(v) = args.get(key) {
+                            worker[key] = v.clone();
+                        }
+                    }
+                    let result = spawn_agent_tool(ctx, scope, &worker).await?;
+                    success = result["status"] == "completed";
+                    workers.push(result);
+                    if !success {
+                        break;
+                    }
+                }
+                return Ok(json!({"team_id":team.id,"orchestrator_agent_id":null,
+                    "success":success,"workers":workers,"mode":"pipeline"}));
+            }
             let request = DelegateRequest {
                 goal,
                 workspace,
@@ -592,7 +682,18 @@ async fn spawn_agent_tool(ctx: &ToolContext, scope: &Scope, args: &Value) -> Res
             "dependency did not complete successfully"
         );
     }
-    let snap = manager.spawn_agent(request).await?;
+    let queue = arg_bool(args, "queue", false)
+        .then(|| Duration::from_secs(arg_u64(args, "queue_timeout_secs", 600).clamp(1, 86400)));
+    let resume = arg_str(args, "resume_agent_id");
+    anyhow::ensure!(
+        matches!(scope, Scope::External) || (queue.is_none() && resume.is_none()),
+        "queue and resume require external scope"
+    );
+    anyhow::ensure!(
+        resume.is_none() || request.team_id.is_some(),
+        "resume requires explicit team_id"
+    );
+    let snap = manager.spawn_with_options(request, queue, resume).await?;
     if arg_bool(args, "wait", false) {
         let timeout = Duration::from_secs(
             arg_u64(
